@@ -4,19 +4,19 @@ use crate::autostart;
 use crate::effects::{EFFECTS, EffectCfg, Group, hsv, info};
 use crate::engine::{self, Cmd, Handle, Status};
 use crate::model::{
-    Cell, Device, Kind, MAP_H, MAP_W, Project, Rgb, Scene, Shape as ZoneShape, ZoneCfg, key_label, load_known_devices,
-    sample_devices, zone_cells,
+    Cell, Device, Kind, MAP_H, MAP_W, Project, Rgb, Scene, Shape as ZoneShape, ZoneCfg, key_label,
+    load_known_devices, sample_devices, zone_cells,
 };
 use crate::sensors::Readings;
 use crate::single::Reply;
 use crate::tray::{Ask, Inbox, Tray};
 use eframe::egui::{
-    self, Align, Align2, Color32, ColorImage, CornerRadius, CursorIcon, FontId, Frame, Id, Layout, Margin, Panel, Pos2,
-    Rect, Response, RichText, ScrollArea, Sense, Shape, Slider, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui,
-    Vec2, ViewportCommand, pos2, vec2,
+    self, Align, Align2, Color32, ColorImage, CornerRadius, CursorIcon, FontId, Frame, Id, Layout,
+    Margin, Panel, Pos2, Rect, Response, RichText, ScrollArea, Sense, Shape, Slider, Stroke,
+    StrokeKind, TextureHandle, TextureOptions, Ui, Vec2, ViewportCommand, pos2, vec2,
 };
-use std::collections::HashMap;
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -37,7 +37,10 @@ const GOOD: Color32 = Color32::from_rgb(112, 214, 148);
 const BAD: Color32 = Color32::from_rgb(255, 128, 118);
 
 const PALETTES: &[(&str, &[Rgb])] = &[
-    ("Pôr do sol", &[[255, 60, 120], [255, 170, 50], [90, 60, 255]]),
+    (
+        "Pôr do sol",
+        &[[255, 60, 120], [255, 170, 50], [90, 60, 255]],
+    ),
     ("Gelo", &[[20, 60, 160], [90, 200, 255], [230, 250, 255]]),
     ("Floresta", &[[10, 70, 40], [60, 200, 90], [210, 230, 90]]),
     ("Neon", &[[255, 0, 140], [0, 240, 255], [140, 0, 255]]),
@@ -46,8 +49,17 @@ const PALETTES: &[(&str, &[Rgb])] = &[
 ];
 
 const QUICK: &[Rgb] = &[
-    [255, 255, 255], [255, 0, 0], [255, 110, 0], [255, 210, 0], [60, 230, 60], [0, 210, 170], [0, 160, 255],
-    [40, 60, 255], [150, 50, 255], [255, 50, 170], [0, 0, 0],
+    [255, 255, 255],
+    [255, 0, 0],
+    [255, 110, 0],
+    [255, 210, 0],
+    [60, 230, 60],
+    [0, 210, 170],
+    [0, 160, 255],
+    [40, 60, 255],
+    [150, 50, 255],
+    [255, 50, 170],
+    [0, 0, 0],
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -70,7 +82,10 @@ impl View {
         (View::Settings, "Ajustes", "ajustes"),
     ];
     pub fn from_name(n: &str) -> Self {
-        Self::ALL.iter().find(|v| v.2 == n).map_or(View::Map, |v| v.0)
+        Self::ALL
+            .iter()
+            .find(|v| v.2 == n)
+            .map_or(View::Map, |v| v.0)
     }
 }
 
@@ -112,7 +127,13 @@ struct Startup {
 
 impl Startup {
     fn new(dir: Option<PathBuf>) -> Self {
-        let mut s = Self { dir, on: false, rivals: vec![], error: None, read_at: Instant::now() };
+        let mut s = Self {
+            dir,
+            on: false,
+            rivals: vec![],
+            error: None,
+            read_at: Instant::now(),
+        };
         s.read();
         s
     }
@@ -127,7 +148,9 @@ impl Startup {
 
     fn set(&mut self, on: bool) {
         self.error = match &self.dir {
-            Some(d) => autostart::this_program().and_then(|exe| autostart::set(d, &exe, on)).err(),
+            Some(d) => autostart::this_program()
+                .and_then(|exe| autostart::set(d, &exe, on))
+                .err(),
             None => Some("pasta de configuração não encontrada".into()),
         };
         self.read();
@@ -187,13 +210,21 @@ pub struct App {
 impl App {
     /// Começa a controlar as luzes. A janela vem depois, com `attach`.
     pub fn new(open: Opening) -> Self {
-        let Opening { shot, view, port, login, reconnect, only } = open;
+        let Opening {
+            shot,
+            view,
+            port,
+            login,
+            reconnect,
+            only,
+        } = open;
         let mut project = Project::load();
         let known = load_known_devices();
         let real_devices = known.is_some();
         let devices = known.unwrap_or_else(sample_devices);
         project.look.ensure(&devices);
-        let (engine, tx, thread) = engine::start(project.clone(), devices.clone(), port, shot.is_none());
+        let (engine, tx, thread) =
+            engine::start(project.clone(), devices.clone(), port, shot.is_none());
         if (project.auto_connect || reconnect) && shot.is_none() {
             let _ = tx.send(Cmd::Connect);
         }
@@ -205,14 +236,26 @@ impl App {
                     if state.hidden() {
                         return Reply::Show;
                     }
-                    Reply::Leave { controlling: matches!(h.lock().status, Status::On | Status::Starting) }
+                    Reply::Leave {
+                        controlling: matches!(h.lock().status, Status::On | Status::Starting),
+                    }
                 },
-                move |r| asks.post(if r == Reply::Show { Ask::Show } else { Ask::Quit }),
+                move |r| {
+                    asks.post(if r == Reply::Show {
+                        Ask::Show
+                    } else {
+                        Ask::Quit
+                    })
+                },
             );
         }
         // Nos outros sistemas o ícone precisa da janela já aberta.
         #[cfg(target_os = "linux")]
-        let tray = if shot.is_none() { Tray::new(inbox.clone()) } else { None };
+        let tray = if shot.is_none() {
+            Tray::new(inbox.clone())
+        } else {
+            None
+        };
         #[cfg(not(target_os = "linux"))]
         let tray = None;
         let dir = autostart::dir();
@@ -222,7 +265,10 @@ impl App {
         {
             eprintln!("não consegui atualizar o início automático: {e}");
         }
-        let paint_dev = devices.iter().position(|d| d.kind == Kind::Keyboard).unwrap_or(0);
+        let paint_dev = devices
+            .iter()
+            .position(|d| d.kind == Kind::Keyboard)
+            .unwrap_or(0);
         Self {
             engine,
             tx,
@@ -250,10 +296,18 @@ impl App {
             scene_name: String::new(),
             thumbs: HashMap::new(),
             map_tex: None,
-            shot: shot.map(|path| Shot { path, frames: 0, began: Instant::now(), state: Arc::new(AtomicU8::new(0)) }),
+            shot: shot.map(|path| Shot {
+                path,
+                frames: 0,
+                began: Instant::now(),
+                state: Arc::new(AtomicU8::new(0)),
+            }),
             startup: Startup::new(dir),
             #[cfg(target_os = "linux")]
-            permission: Permission { missing: crate::bundle::needs_permission(), ..Default::default() },
+            permission: Permission {
+                missing: crate::bundle::needs_permission(),
+                ..Default::default()
+            },
             tuck_away: login,
             inbox,
             tray,
@@ -276,7 +330,9 @@ impl App {
 
     /// Fechar a janela deixa o programa na bandeja?
     fn stays_in_tray(&self) -> bool {
-        self.shot.is_none() && self.project.close_to_tray && self.tray.as_ref().is_some_and(Tray::ready)
+        self.shot.is_none()
+            && self.project.close_to_tray
+            && self.tray.as_ref().is_some_and(Tray::ready)
     }
 
     /// Aberto pelo sistema: dá para ir direto para a bandeja, sem mostrar a janela?
@@ -284,7 +340,11 @@ impl App {
     pub fn starts_in_tray(&mut self) -> bool {
         let quiet = self.tuck_away && self.project.start_minimized && self.project.close_to_tray;
         // Menos que o tempo que outra cópia espera por resposta.
-        let ok = quiet && self.tray.as_ref().is_some_and(|t| t.ready_within(Duration::from_secs(15)));
+        let ok = quiet
+            && self
+                .tray
+                .as_ref()
+                .is_some_and(|t| t.ready_within(Duration::from_secs(15)));
         self.tuck_away &= !ok;
         ok
     }
@@ -346,12 +406,18 @@ impl App {
         // Um passo de "desfazer" por gesto: espera soltar o mouse.
         let busy = ctx.input(|i| i.pointer.any_down());
         if !busy && self.project.look != self.settled {
-            self.history.push(std::mem::replace(&mut self.settled, self.project.look.clone()));
+            self.history.push(std::mem::replace(
+                &mut self.settled,
+                self.project.look.clone(),
+            ));
             if self.history.len() > 60 {
                 self.history.remove(0);
             }
         }
-        if self.shot.is_none() && self.project != self.saved && self.save_at.elapsed() > Duration::from_secs(1) {
+        if self.shot.is_none()
+            && self.project != self.saved
+            && self.save_at.elapsed() > Duration::from_secs(1)
+        {
             self.save();
         }
     }
@@ -371,11 +437,18 @@ impl App {
     }
 
     fn visible(&self) -> Vec<usize> {
-        (0..self.devices.len()).filter(|i| !self.devices[*i].leds.is_empty()).collect()
+        (0..self.devices.len())
+            .filter(|i| !self.devices[*i].leds.is_empty())
+            .collect()
     }
 
     fn led_color(&self, dev: usize, led: usize) -> Color32 {
-        let c = self.frame.get(dev).and_then(|f| f.get(led)).copied().unwrap_or([0; 3]);
+        let c = self
+            .frame
+            .get(dev)
+            .and_then(|f| f.get(led))
+            .copied()
+            .unwrap_or([0; 3]);
         rgb(c)
     }
 
@@ -389,15 +462,23 @@ impl App {
             for i in 0..8 {
                 let a = i as f32 / 8.0 * std::f32::consts::TAU;
                 let c = hsv(i as f32 / 8.0 - self.phase * 0.1, 0.75, 1.0).map(|v| v as u8);
-                ui.painter().circle_filled(r.center() + vec2(a.cos(), a.sin()) * 9.5, 2.7, rgb(c));
+                ui.painter()
+                    .circle_filled(r.center() + vec2(a.cos(), a.sin()) * 9.5, 2.7, rgb(c));
             }
             ui.label(RichText::new("NexRGB").size(21.0).strong().color(TEXT));
         });
         ui.add_space(20.0);
         for (v, name, _) in View::ALL {
             let on = self.view == v;
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
-            let fill = if on { CARD_HI } else if resp.hovered() { CARD } else { Color32::TRANSPARENT };
+            let (r, resp) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
+            let fill = if on {
+                CARD_HI
+            } else if resp.hovered() {
+                CARD
+            } else {
+                Color32::TRANSPARENT
+            };
             ui.painter().rect_filled(r, 8, fill);
             let col = if on { ACCENT } else { DIM };
             nav_icon(ui.painter(), pos2(r.left() + 20.0, r.center().y), v, col);
@@ -416,9 +497,17 @@ impl App {
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
             ui.add_space(12.0);
             if self.readings.has_temp {
-                ui.label(RichText::new(format!("Temperatura  {:.0} °C", self.readings.temp)).size(12.5).color(DIM));
+                ui.label(
+                    RichText::new(format!("Temperatura  {:.0} °C", self.readings.temp))
+                        .size(12.5)
+                        .color(DIM),
+                );
             }
-            ui.label(RichText::new(format!("Processador  {:.0}%", self.readings.cpu * 100.0)).size(12.5).color(DIM));
+            ui.label(
+                RichText::new(format!("Processador  {:.0}%", self.readings.cpu * 100.0))
+                    .size(12.5)
+                    .color(DIM),
+            );
         });
     }
 
@@ -452,8 +541,15 @@ impl App {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let label = if self.project.lights_on { "Apagar tudo" } else { "Acender" };
-                if ui.add_sized([100.0, 30.0], egui::Button::new(label)).clicked() {
+                let label = if self.project.lights_on {
+                    "Apagar tudo"
+                } else {
+                    "Acender"
+                };
+                if ui
+                    .add_sized([100.0, 30.0], egui::Button::new(label))
+                    .clicked()
+                {
                     self.project.lights_on = !self.project.lights_on;
                 }
                 ui.add_space(10.0);
@@ -461,7 +557,11 @@ impl App {
                 ui.label(RichText::new("Brilho geral").color(DIM));
                 ui.add_space(10.0);
                 let can = !self.history.is_empty();
-                if ui.add_enabled(can, egui::Button::new("Desfazer")).on_hover_text("Ctrl+Z").clicked() {
+                if ui
+                    .add_enabled(can, egui::Button::new("Desfazer"))
+                    .on_hover_text("Ctrl+Z")
+                    .clicked()
+                {
                     self.undo();
                 }
             });
@@ -471,34 +571,44 @@ impl App {
     fn controlled(&self) -> usize {
         self.visible()
             .iter()
-            .filter(|i| self.project.look.devices.get(&self.devices[**i].key).is_some_and(|c| c.enabled))
+            .filter(|i| {
+                self.project
+                    .look
+                    .devices
+                    .get(&self.devices[**i].key)
+                    .is_some_and(|c| c.enabled)
+            })
             .count()
     }
 
     // ---------- mapa ----------
 
     fn map_view(&mut self, ui: &mut Ui) {
-        Panel::right("inspetor").exact_size(316.0).resizable(false).frame(panel_frame()).show(ui, |ui| {
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                // Deixa a barra de rolagem fora do conteúdo.
-                ui.set_max_width(ui.available_width() - 8.0);
-                match self.selected {
-                    Some((d, z)) if d < self.devices.len() => {
-                        if ui.link("Voltar ao efeito geral").clicked() {
-                            self.selected = None;
+        Panel::right("inspetor")
+            .exact_size(316.0)
+            .resizable(false)
+            .frame(panel_frame())
+            .show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    // Deixa a barra de rolagem fora do conteúdo.
+                    ui.set_max_width(ui.available_width() - 8.0);
+                    match self.selected {
+                        Some((d, z)) if d < self.devices.len() => {
+                            if ui.link("Voltar ao efeito geral").clicked() {
+                                self.selected = None;
+                            }
+                            ui.add_space(6.0);
+                            self.device_controls(ui, d, Some(z));
                         }
-                        ui.add_space(6.0);
-                        self.device_controls(ui, d, Some(z));
+                        _ => {
+                            ui.heading("Efeito geral");
+                            ui.add_space(8.0);
+                            effect_picker(ui, "efeito-geral", &mut self.project.look.effect);
+                            effect_controls(ui, &mut self.project.look.effect);
+                        }
                     }
-                    _ => {
-                        ui.heading("Efeito geral");
-                        ui.add_space(8.0);
-                        effect_picker(ui, "efeito-geral", &mut self.project.look.effect);
-                        effect_controls(ui, &mut self.project.look.effect);
-                    }
-                }
+                });
             });
-        });
         egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(Margin::same(20))).show(ui, |ui| {
             ui.horizontal(|ui| {
                 title(ui, "Mapa de luz", "Arraste cada aparelho para onde ele fica de verdade. O efeito atravessa todos juntos.");
@@ -531,7 +641,9 @@ impl App {
         let mut fresh = crate::model::Look::default();
         fresh.ensure(&self.devices);
         for (k, c) in &mut self.project.look.devices {
-            let Some(f) = fresh.devices.get(k) else { continue };
+            let Some(f) = fresh.devices.get(k) else {
+                continue;
+            };
             for (z, n) in c.zones.iter_mut().zip(&f.zones) {
                 (z.x, z.y, z.scale, z.rot) = (n.x, n.y, n.scale, n.rot);
             }
@@ -541,7 +653,10 @@ impl App {
     #[cfg(target_os = "linux")]
     fn permission_card(&mut self, ui: &mut Ui) {
         if let Some(t) = self.permission.asking.take_if(|t| t.is_finished()) {
-            self.permission.error = t.join().unwrap_or_else(|_| Err("erro inesperado".into())).err();
+            self.permission.error = t
+                .join()
+                .unwrap_or_else(|_| Err("erro inesperado".into()))
+                .err();
             self.permission.missing = crate::bundle::needs_permission();
             // Quem já tinha tentado conectar não precisa clicar de novo.
             if self.permission.error.is_none() && self.status != Status::Off {
@@ -576,15 +691,20 @@ impl App {
         self.permission_card(ui);
         let (text, color) = match &self.status {
             Status::Failed(e) => (e.clone(), BAD),
-            Status::Off if !self.real_devices => {
-                ("Estes são aparelhos de exemplo. Conecte para ver os do seu PC.".to_string(), ACCENT)
-            }
+            Status::Off if !self.real_devices => (
+                "Estes são aparelhos de exemplo. Conecte para ver os do seu PC.".to_string(),
+                ACCENT,
+            ),
             _ => return,
         };
-        Frame::new().fill(CARD).corner_radius(8).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(text).color(color));
-        });
+        Frame::new()
+            .fill(CARD)
+            .corner_radius(8)
+            .inner_margin(Margin::symmetric(14, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(text).color(color));
+            });
         ui.add_space(10.0);
     }
 
@@ -593,13 +713,21 @@ impl App {
         const H: usize = 54;
         let mut fx = self.project.look.effect.clone();
         fx.phase = self.phase;
-        let dim = if self.project.lights_on { 0.30 * (0.3 + 0.7 * self.project.brightness) } else { 0.03 };
+        let dim = if self.project.lights_on {
+            0.30 * (0.3 + 0.7 * self.project.brightness)
+        } else {
+            0.03
+        };
         let img = sample_image(&fx, &self.readings, W, H, dim);
-        let tex = self.map_tex.get_or_insert_with(|| ui.ctx().load_texture("mapa", img.clone(), TextureOptions::LINEAR));
+        let tex = self.map_tex.get_or_insert_with(|| {
+            ui.ctx()
+                .load_texture("mapa", img.clone(), TextureOptions::LINEAR)
+        });
         tex.set(img, TextureOptions::LINEAR);
         let tex = tex.clone();
         paint_texture(ui, &tex, area, 12);
-        ui.painter().rect_stroke(area, 12, Stroke::new(1.0, LINE), StrokeKind::Inside);
+        ui.painter()
+            .rect_stroke(area, 12, Stroke::new(1.0, LINE), StrokeKind::Inside);
 
         let devices = self.devices.clone();
         let p = ui.painter().with_clip_rect(area);
@@ -609,7 +737,14 @@ impl App {
                 if dev.zones[z].count == 0 {
                     continue;
                 }
-                let Some(mut zc) = self.project.look.devices.get(&dev.key).and_then(|c| c.zones.get(z)).cloned() else {
+                let Some(mut zc) = self
+                    .project
+                    .look
+                    .devices
+                    .get(&dev.key)
+                    .and_then(|c| c.zones.get(z))
+                    .cloned()
+                else {
                     continue;
                 };
                 let (cells, w, h) = zone_cells(dev, z, zc.shape);
@@ -619,13 +754,27 @@ impl App {
                 };
                 let pad = 5.0 / (zc.scale * k);
                 let corners = |zc: &ZoneCfg| {
-                    [(-pad, -pad), (w + pad, -pad), (w + pad, h + pad), (-pad, h + pad)].map(|(x, y)| to_screen(zc, x, y))
+                    [
+                        (-pad, -pad),
+                        (w + pad, -pad),
+                        (w + pad, h + pad),
+                        (-pad, h + pad),
+                    ]
+                    .map(|(x, y)| to_screen(zc, x, y))
                 };
                 let hit = Rect::from_points(&corners(&zc));
                 let resp = ui
-                    .interact(hit.intersect(area), Id::unique(("zona", &dev.key, z)), Sense::click_and_drag())
+                    .interact(
+                        hit.intersect(area),
+                        Id::unique(("zona", &dev.key, z)),
+                        Sense::click_and_drag(),
+                    )
                     .on_hover_cursor(CursorIcon::Grab);
-                access(&resp, &format!("{} – {}", dev.name, dev.zone_title(z)), self.selected == Some((d, z)));
+                access(
+                    &resp,
+                    &format!("{} – {}", dev.name, dev.zone_title(z)),
+                    self.selected == Some((d, z)),
+                );
                 if resp.clicked() || resp.drag_started() {
                     self.selected = Some((d, z));
                 }
@@ -633,7 +782,13 @@ impl App {
                     let m = resp.drag_delta() / k;
                     zc.x = (zc.x + m.x).clamp(6.0, MAP_W - 6.0);
                     zc.y = (zc.y + m.y).clamp(6.0, MAP_H - 6.0);
-                    if let Some(c) = self.project.look.devices.get_mut(&dev.key).and_then(|c| c.zones.get_mut(z)) {
+                    if let Some(c) = self
+                        .project
+                        .look
+                        .devices
+                        .get_mut(&dev.key)
+                        .and_then(|c| c.zones.get_mut(z))
+                    {
                         *c = zc.clone();
                     }
                 }
@@ -645,16 +800,33 @@ impl App {
                 } else {
                     Stroke::new(1.0, Color32::from_white_alpha(40))
                 };
-                p.add(Shape::convex_polygon(corners(&zc).to_vec(), Color32::from_black_alpha(205), edge));
+                p.add(Shape::convex_polygon(
+                    corners(&zc).to_vec(),
+                    Color32::from_black_alpha(205),
+                    edge,
+                ));
                 for (i, c) in cells.iter().enumerate() {
                     let g = 0.08;
-                    let quad = [(c.x + g, c.y + g), (c.x + c.w - g, c.y + g), (c.x + c.w - g, c.y + c.h - g), (c.x + g, c.y + c.h - g)]
-                        .map(|(x, y)| to_screen(&zc, x, y));
+                    let quad = [
+                        (c.x + g, c.y + g),
+                        (c.x + c.w - g, c.y + g),
+                        (c.x + c.w - g, c.y + c.h - g),
+                        (c.x + g, c.y + c.h - g),
+                    ]
+                    .map(|(x, y)| to_screen(&zc, x, y));
                     let col = self.led_color(d, dev.zones[z].start + i);
-                    p.add(Shape::convex_polygon(quad.to_vec(), lift(col), Stroke::NONE));
+                    p.add(Shape::convex_polygon(
+                        quad.to_vec(),
+                        lift(col),
+                        Stroke::NONE,
+                    ));
                 }
                 if sel || resp.hovered() {
-                    let label = if dev.zones.len() > 1 { format!("{}: {}", dev.name, dev.zone_title(z)) } else { dev.name.clone() };
+                    let label = if dev.zones.len() > 1 {
+                        format!("{}: {}", dev.name, dev.zone_title(z))
+                    } else {
+                        dev.name.clone()
+                    };
                     tag(&p, area, hit, &label);
                 }
             }
@@ -668,13 +840,18 @@ impl App {
         let dev = &devices[d];
         let connected = self.status == Status::On;
         ui.heading(&dev.name);
-        ui.label(RichText::new(format!("{} com {} LEDs", dev.kind.label(), dev.leds.len())).color(DIM));
+        ui.label(
+            RichText::new(format!("{} com {} LEDs", dev.kind.label(), dev.leds.len())).color(DIM),
+        );
         ui.add_space(8.0);
         let mut paint = false;
         let mut identify = false;
         ui.horizontal(|ui| {
             paint = ui.button("Pintar LEDs").clicked();
-            identify = ui.button("Piscar").on_hover_text("Pisca em branco para você achar o aparelho").clicked();
+            identify = ui
+                .button("Piscar")
+                .on_hover_text("Pisca em branco para você achar o aparelho")
+                .clicked();
         });
         if paint {
             self.paint_dev = d;
@@ -683,7 +860,9 @@ impl App {
         if identify {
             self.engine.lock().identify = Some((d, Instant::now()));
         }
-        let Some(cfg) = self.project.look.devices.get_mut(&dev.key) else { return };
+        let Some(cfg) = self.project.look.devices.get_mut(&dev.key) else {
+            return;
+        };
         ui.add_space(6.0);
         ui.checkbox(&mut cfg.enabled, "Controlar este aparelho")
             .on_hover_text("Desmarcado, o programa não envia nada a ele");
@@ -692,9 +871,15 @@ impl App {
         section(ui, "Efeito");
         let mut follow = cfg.own_effect.is_none();
         if ui.checkbox(&mut follow, "Seguir o efeito geral").changed() {
-            cfg.own_effect = if follow { None } else { Some(self.project.look.effect.clone()) };
+            cfg.own_effect = if follow {
+                None
+            } else {
+                Some(self.project.look.effect.clone())
+            };
         }
-        let Some(cfg) = self.project.look.devices.get_mut(&dev.key) else { return };
+        let Some(cfg) = self.project.look.devices.get_mut(&dev.key) else {
+            return;
+        };
         if let Some(own) = &mut cfg.own_effect {
             effect_picker(ui, ("efeito-proprio", &dev.key), own);
             effect_controls(ui, own);
@@ -702,13 +887,26 @@ impl App {
 
         let zones: Vec<usize> = zone.map_or_else(|| (0..dev.zones.len()).collect(), |z| vec![z]);
         for z in zones {
-            let (Some(zc), Some(info)) = (cfg.zones.get_mut(z), dev.zones.get(z)) else { continue };
-            let heading = if dev.zones.len() > 1 { dev.zone_title(z) } else { "Posição e formato".into() };
+            let (Some(zc), Some(info)) = (cfg.zones.get_mut(z), dev.zones.get(z)) else {
+                continue;
+            };
+            let heading = if dev.zones.len() > 1 {
+                dev.zone_title(z)
+            } else {
+                "Posição e formato".into()
+            };
             section(ui, &heading);
             if info.resizable() {
                 row(ui, "LEDs ligados", |ui| {
                     let mut n = zc.leds.unwrap_or(info.count);
-                    if ui.add(egui::DragValue::new(&mut n).range(info.min..=info.max.min(300)).speed(0.2)).changed() {
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut n)
+                                .range(info.min..=info.max.min(300))
+                                .speed(0.2),
+                        )
+                        .changed()
+                    {
                         zc.leds = Some(n);
                     }
                 });
@@ -722,23 +920,38 @@ impl App {
                 ui.add_space(4.0);
             }
             row(ui, "Formato", |ui| {
-                let name = ZoneShape::ALL.iter().find(|s| s.0 == zc.shape).map_or("", |s| s.1);
-                egui::ComboBox::from_id_salt(("formato", &dev.key, z)).selected_text(name).width(150.0).show_ui(ui, |ui| {
-                    for (s, n) in ZoneShape::ALL {
-                        ui.selectable_value(&mut zc.shape, s, n);
-                    }
-                });
+                let name = ZoneShape::ALL
+                    .iter()
+                    .find(|s| s.0 == zc.shape)
+                    .map_or("", |s| s.1);
+                egui::ComboBox::from_id_salt(("formato", &dev.key, z))
+                    .selected_text(name)
+                    .width(150.0)
+                    .show_ui(ui, |ui| {
+                        for (s, n) in ZoneShape::ALL {
+                            ui.selectable_value(&mut zc.shape, s, n);
+                        }
+                    });
             });
             row(ui, "Tamanho", |ui| {
                 ui.add(Slider::new(&mut zc.scale, 3.0..=24.0).show_value(false));
             });
             row(ui, "Rotação", |ui| {
-                ui.add(Slider::new(&mut zc.rot, -180.0..=180.0).step_by(5.0).suffix("°").fixed_decimals(0));
+                ui.add(
+                    Slider::new(&mut zc.rot, -180.0..=180.0)
+                        .step_by(5.0)
+                        .suffix("°")
+                        .fixed_decimals(0),
+                );
             });
         }
 
         section(ui, "Ajuste de branco");
-        ui.label(RichText::new("Se o branco parece azulado ou rosado, abaixe a cor que sobra.").size(12.5).color(DIM));
+        ui.label(
+            RichText::new("Se o branco parece azulado ou rosado, abaixe a cor que sobra.")
+                .size(12.5)
+                .color(DIM),
+        );
         for (i, n) in ["Vermelho", "Verde", "Azul"].into_iter().enumerate() {
             row(ui, n, |ui| percent(ui, &mut cfg.gain[i]));
         }
@@ -748,70 +961,95 @@ impl App {
     // ---------- efeitos ----------
 
     fn effects_view(&mut self, ui: &mut Ui) {
-        Panel::right("ajuste-efeito").exact_size(316.0).resizable(false).frame(panel_frame()).show(ui, |ui| {
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                ui.set_max_width(ui.available_width() - 8.0);
-                let e = &mut self.project.look.effect;
-                ui.heading(e.info().name);
-                ui.label(RichText::new(e.info().about).color(DIM));
-                ui.add_space(8.0);
-                effect_controls(ui, e);
+        Panel::right("ajuste-efeito")
+            .exact_size(316.0)
+            .resizable(false)
+            .frame(panel_frame())
+            .show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    ui.set_max_width(ui.available_width() - 8.0);
+                    let e = &mut self.project.look.effect;
+                    ui.heading(e.info().name);
+                    ui.label(RichText::new(e.info().about).color(DIM));
+                    ui.add_space(8.0);
+                    effect_controls(ui, e);
+                });
             });
-        });
-        egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(Margin::same(20))).show(ui, |ui| {
-            title(ui, "Efeitos", "Todos liberados, sem conta. Clique para aplicar em todos os aparelhos.");
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Buscar efeito").desired_width(180.0).margin(Margin::symmetric(10, 7)));
-                ui.add_space(6.0);
-                if ui.selectable_label(self.group.is_none() && !self.only_favorites, "Todos").clicked() {
-                    self.group = None;
-                    self.only_favorites = false;
-                }
-                for (g, n) in Group::ALL {
-                    if ui.selectable_label(self.group == Some(g), n).clicked() {
-                        self.group = Some(g);
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(BG).inner_margin(Margin::same(20)))
+            .show(ui, |ui| {
+                title(
+                    ui,
+                    "Efeitos",
+                    "Todos liberados, sem conta. Clique para aplicar em todos os aparelhos.",
+                );
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.search)
+                            .hint_text("Buscar efeito")
+                            .desired_width(180.0)
+                            .margin(Margin::symmetric(10, 7)),
+                    );
+                    ui.add_space(6.0);
+                    if ui
+                        .selectable_label(self.group.is_none() && !self.only_favorites, "Todos")
+                        .clicked()
+                    {
+                        self.group = None;
                         self.only_favorites = false;
                     }
-                }
-                if ui.selectable_label(self.only_favorites, "Favoritos").clicked() {
-                    self.only_favorites = true;
-                    self.group = None;
-                }
-            });
-            ui.add_space(12.0);
-            let q = fold(&self.search);
-            let list: Vec<_> = EFFECTS
-                .iter()
-                .filter(|e| self.group.is_none_or(|g| e.group == g))
-                .filter(|e| !self.only_favorites || self.project.favorites.iter().any(|f| f == e.id))
-                .filter(|e| q.is_empty() || fold(e.name).contains(&q) || fold(e.about).contains(&q))
-                .collect();
-            if list.is_empty() {
-                let msg = if self.only_favorites && q.is_empty() {
-                    "Nenhum favorito ainda. Clique na estrela de um efeito para guardá-lo aqui."
-                } else {
-                    "Nenhum efeito encontrado com essa busca."
-                };
-                ui.label(RichText::new(msg).color(DIM));
-                return;
-            }
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                let gap = 14.0;
-                let full = ui.available_width() - 10.0;
-                let cols = ((full + gap) / (200.0 + gap)).floor().max(1.0);
-                let w = (full - gap * (cols - 1.0)) / cols;
-                for chunk in list.chunks(cols as usize) {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = gap;
-                        for e in chunk {
-                            self.effect_card(ui, e, w);
+                    for (g, n) in Group::ALL {
+                        if ui.selectable_label(self.group == Some(g), n).clicked() {
+                            self.group = Some(g);
+                            self.only_favorites = false;
                         }
-                    });
-                    ui.add_space(gap - ui.spacing().item_spacing.y);
+                    }
+                    if ui
+                        .selectable_label(self.only_favorites, "Favoritos")
+                        .clicked()
+                    {
+                        self.only_favorites = true;
+                        self.group = None;
+                    }
+                });
+                ui.add_space(12.0);
+                let q = fold(&self.search);
+                let list: Vec<_> = EFFECTS
+                    .iter()
+                    .filter(|e| self.group.is_none_or(|g| e.group == g))
+                    .filter(|e| {
+                        !self.only_favorites || self.project.favorites.iter().any(|f| f == e.id)
+                    })
+                    .filter(|e| {
+                        q.is_empty() || fold(e.name).contains(&q) || fold(e.about).contains(&q)
+                    })
+                    .collect();
+                if list.is_empty() {
+                    let msg = if self.only_favorites && q.is_empty() {
+                        "Nenhum favorito ainda. Clique na estrela de um efeito para guardá-lo aqui."
+                    } else {
+                        "Nenhum efeito encontrado com essa busca."
+                    };
+                    ui.label(RichText::new(msg).color(DIM));
+                    return;
                 }
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    let gap = 14.0;
+                    let full = ui.available_width() - 10.0;
+                    let cols = ((full + gap) / (200.0 + gap)).floor().max(1.0);
+                    let w = (full - gap * (cols - 1.0)) / cols;
+                    for chunk in list.chunks(cols as usize) {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = gap;
+                            for e in chunk {
+                                self.effect_card(ui, e, w);
+                            }
+                        });
+                        ui.add_space(gap - ui.spacing().item_spacing.y);
+                    }
+                });
             });
-        });
     }
 
     fn effect_card(&mut self, ui: &mut Ui, e: &'static crate::effects::Info, w: f32) {
@@ -826,22 +1064,52 @@ impl App {
         let mut fx = EffectCfg::new(e.id);
         fx.phase = t + 4.0;
         let img = sample_image(&fx, &Readings::demo(t), 48, 27, 1.0);
-        let tex = self.thumbs.entry(e.id).or_insert_with(|| ui.ctx().load_texture(e.id, img.clone(), TextureOptions::LINEAR));
+        let tex = self.thumbs.entry(e.id).or_insert_with(|| {
+            ui.ctx()
+                .load_texture(e.id, img.clone(), TextureOptions::LINEAR)
+        });
         tex.set(img, TextureOptions::LINEAR);
         let tex = tex.clone();
         let p = ui.painter();
         p.rect_filled(r, 10, if resp.hovered() { CARD_HI } else { CARD });
-        paint_texture(ui, &tex, img_rect, CornerRadius { nw: 10, ne: 10, sw: 0, se: 0 });
-        p.text(pos2(r.left() + 12.0, img_rect.bottom() + 19.0), Align2::LEFT_CENTER, e.name, FontId::proportional(15.0), TEXT);
+        paint_texture(
+            ui,
+            &tex,
+            img_rect,
+            CornerRadius {
+                nw: 10,
+                ne: 10,
+                sw: 0,
+                se: 0,
+            },
+        );
+        p.text(
+            pos2(r.left() + 12.0, img_rect.bottom() + 19.0),
+            Align2::LEFT_CENTER,
+            e.name,
+            FontId::proportional(15.0),
+            TEXT,
+        );
         let about = p.with_clip_rect(r.shrink(6.0));
-        about.text(pos2(r.left() + 12.0, img_rect.bottom() + 39.0), Align2::LEFT_CENTER, e.about, FontId::proportional(12.0), DIM);
+        about.text(
+            pos2(r.left() + 12.0, img_rect.bottom() + 39.0),
+            Align2::LEFT_CENTER,
+            e.about,
+            FontId::proportional(12.0),
+            DIM,
+        );
         if current {
             p.rect_stroke(r, 10, Stroke::new(2.0, ACCENT), StrokeKind::Inside);
         }
         access(&resp, e.name, current);
         let fav = self.project.favorites.iter().any(|f| f == e.id);
-        let star = Rect::from_center_size(pos2(r.right() - 20.0, img_rect.bottom() + 19.0), vec2(26.0, 26.0));
-        let sr = ui.interact(star, Id::unique(("fav", e.id)), Sense::click()).on_hover_text("Favorito");
+        let star = Rect::from_center_size(
+            pos2(r.right() - 20.0, img_rect.bottom() + 19.0),
+            vec2(26.0, 26.0),
+        );
+        let sr = ui
+            .interact(star, Id::unique(("fav", e.id)), Sense::click())
+            .on_hover_text("Favorito");
         access(&sr, "Favorito", fav);
         ui.painter().text(
             star.center(),
@@ -864,59 +1132,115 @@ impl App {
     // ---------- aparelhos ----------
 
     fn devices_view(&mut self, ui: &mut Ui) {
-        let d = self.selected.map_or(self.visible().first().copied().unwrap_or(0), |s| s.0).min(self.devices.len() - 1);
-        Panel::right("ajuste-aparelho").exact_size(316.0).resizable(false).frame(panel_frame()).show(ui, |ui| {
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                ui.set_max_width(ui.available_width() - 8.0);
-                self.device_controls(ui, d, None);
+        let d = self
+            .selected
+            .map_or(self.visible().first().copied().unwrap_or(0), |s| s.0)
+            .min(self.devices.len() - 1);
+        Panel::right("ajuste-aparelho")
+            .exact_size(316.0)
+            .resizable(false)
+            .frame(panel_frame())
+            .show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    ui.set_max_width(ui.available_width() - 8.0);
+                    self.device_controls(ui, d, None);
+                });
             });
-        });
-        egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(Margin::same(20))).show(ui, |ui| {
-            title(ui, "Aparelhos", "Escolha um para ajustar brilho, efeito e cores só nele.");
-            ui.add_space(12.0);
-            self.notice(ui);
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                let devices = self.devices.clone();
-                for i in self.visible() {
-                    let dev = &devices[i];
-                    let Some(cfg) = self.project.look.devices.get(&dev.key).cloned() else { continue };
-                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 10.0, 92.0), Sense::click());
-                    let p = ui.painter();
-                    p.rect_filled(r, 10, if resp.hovered() || i == d { CARD_HI } else { CARD });
-                    if i == d {
-                        p.rect_stroke(r, 10, Stroke::new(2.0, ACCENT), StrokeKind::Inside);
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(BG).inner_margin(Margin::same(20)))
+            .show(ui, |ui| {
+                title(
+                    ui,
+                    "Aparelhos",
+                    "Escolha um para ajustar brilho, efeito e cores só nele.",
+                );
+                ui.add_space(12.0);
+                self.notice(ui);
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    let devices = self.devices.clone();
+                    for i in self.visible() {
+                        let dev = &devices[i];
+                        let Some(cfg) = self.project.look.devices.get(&dev.key).cloned() else {
+                            continue;
+                        };
+                        let (r, resp) = ui.allocate_exact_size(
+                            vec2(ui.available_width() - 10.0, 92.0),
+                            Sense::click(),
+                        );
+                        let p = ui.painter();
+                        p.rect_filled(
+                            r,
+                            10,
+                            if resp.hovered() || i == d {
+                                CARD_HI
+                            } else {
+                                CARD
+                            },
+                        );
+                        if i == d {
+                            p.rect_stroke(r, 10, Stroke::new(2.0, ACCENT), StrokeKind::Inside);
+                        }
+                        p.text(
+                            r.min + vec2(18.0, 24.0),
+                            Align2::LEFT_CENTER,
+                            &dev.name,
+                            FontId::proportional(16.0),
+                            TEXT,
+                        );
+                        let fx = cfg
+                            .own_effect
+                            .as_ref()
+                            .map_or("segue o efeito geral".into(), |e| {
+                                format!("efeito {}", e.info().name)
+                            });
+                        let mut line =
+                            format!("{}, {} LEDs, {fx}", dev.kind.label(), dev.leds.len());
+                        if !cfg.paint.is_empty() {
+                            line += &format!(", {} pintados", cfg.paint.len());
+                        }
+                        p.text(
+                            r.min + vec2(18.0, 46.0),
+                            Align2::LEFT_CENTER,
+                            line,
+                            FontId::proportional(13.0),
+                            DIM,
+                        );
+                        let state = if !cfg.enabled {
+                            ("Não controlar", DIM)
+                        } else if self.status == Status::On {
+                            ("Controlando", GOOD)
+                        } else {
+                            ("Pronto para conectar", DIM)
+                        };
+                        p.text(
+                            pos2(r.right() - 18.0, r.top() + 24.0),
+                            Align2::RIGHT_CENTER,
+                            state.0,
+                            FontId::proportional(13.0),
+                            state.1,
+                        );
+                        // Tira com as cores atuais.
+                        let n = dev.leds.len().min(106);
+                        let bar = Rect::from_min_max(
+                            pos2(r.left() + 18.0, r.bottom() - 25.0),
+                            pos2(r.right() - 18.0, r.bottom() - 13.0),
+                        );
+                        let step = (bar.width() / n as f32).min(34.0);
+                        for k in 0..n {
+                            let c = Rect::from_min_size(
+                                pos2(bar.left() + k as f32 * step, bar.top()),
+                                vec2((step - 1.5).max(1.0), bar.height()),
+                            );
+                            p.rect_filled(c, 2, lift(self.led_color(i, k)));
+                        }
+                        access(&resp, &dev.name, i == d);
+                        if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                            self.selected = Some((i, 0));
+                        }
+                        ui.add_space(4.0);
                     }
-                    p.text(r.min + vec2(18.0, 24.0), Align2::LEFT_CENTER, &dev.name, FontId::proportional(16.0), TEXT);
-                    let fx = cfg.own_effect.as_ref().map_or("segue o efeito geral".into(), |e| format!("efeito {}", e.info().name));
-                    let mut line = format!("{}, {} LEDs, {fx}", dev.kind.label(), dev.leds.len());
-                    if !cfg.paint.is_empty() {
-                        line += &format!(", {} pintados", cfg.paint.len());
-                    }
-                    p.text(r.min + vec2(18.0, 46.0), Align2::LEFT_CENTER, line, FontId::proportional(13.0), DIM);
-                    let state = if !cfg.enabled {
-                        ("Não controlar", DIM)
-                    } else if self.status == Status::On {
-                        ("Controlando", GOOD)
-                    } else {
-                        ("Pronto para conectar", DIM)
-                    };
-                    p.text(pos2(r.right() - 18.0, r.top() + 24.0), Align2::RIGHT_CENTER, state.0, FontId::proportional(13.0), state.1);
-                    // Tira com as cores atuais.
-                    let n = dev.leds.len().min(106);
-                    let bar = Rect::from_min_max(pos2(r.left() + 18.0, r.bottom() - 25.0), pos2(r.right() - 18.0, r.bottom() - 13.0));
-                    let step = (bar.width() / n as f32).min(34.0);
-                    for k in 0..n {
-                        let c = Rect::from_min_size(pos2(bar.left() + k as f32 * step, bar.top()), vec2((step - 1.5).max(1.0), bar.height()));
-                        p.rect_filled(c, 2, lift(self.led_color(i, k)));
-                    }
-                    access(&resp, &dev.name, i == d);
-                    if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                        self.selected = Some((i, 0));
-                    }
-                    ui.add_space(4.0);
-                }
+                });
             });
-        });
     }
 
     // ---------- pintura ----------
@@ -925,129 +1249,187 @@ impl App {
         let devices = self.devices.clone();
         let d = self.paint_dev.min(devices.len() - 1);
         let dev = &devices[d];
-        Panel::right("pintura").exact_size(316.0).resizable(false).frame(panel_frame()).show(ui, |ui| {
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                ui.set_max_width(ui.available_width() - 8.0);
-                ui.heading("Ferramentas");
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    for (t, n, tip) in [
-                        (Tool::Brush, "Pincel", "Pinta o LED com a cor escolhida"),
-                        (Tool::Eraser, "Borracha", "O LED volta a seguir o efeito"),
-                        (Tool::Picker, "Conta-gotas", "Copia a cor de um LED"),
-                    ] {
-                        if ui.selectable_label(self.tool == t, n).on_hover_text(tip).clicked() {
-                            self.tool = t;
-                        }
-                    }
-                });
-                section(ui, "Cor do pincel");
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().interact_size = vec2(64.0, 32.0);
-                    ui.color_edit_button_srgb(&mut self.brush);
-                    ui.label(RichText::new("Clique para escolher qualquer cor").size(12.5).color(DIM));
-                });
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(7.0, 7.0);
-                    for c in QUICK {
-                        if swatch(ui, *c, self.brush == *c).clicked() {
-                            self.brush = *c;
-                            self.tool = Tool::Brush;
-                        }
-                    }
-                });
-                let brush = self.brush;
-                let Some(cfg) = self.project.look.devices.get_mut(&dev.key) else { return };
-                if dev.kind == Kind::Keyboard {
-                    section(ui, "Pintar um grupo de teclas");
-                    ui.horizontal_wrapped(|ui| {
-                        for (name, test) in KEY_GROUPS {
-                            if ui.button(*name).clicked() {
-                                for (i, l) in dev.leds.iter().enumerate() {
-                                    if test(l.strip_prefix("Key: ").unwrap_or(l)) {
-                                        cfg.paint.insert(i, brush);
-                                    }
-                                }
+        Panel::right("pintura")
+            .exact_size(316.0)
+            .resizable(false)
+            .frame(panel_frame())
+            .show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    ui.set_max_width(ui.available_width() - 8.0);
+                    ui.heading("Ferramentas");
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        for (t, n, tip) in [
+                            (Tool::Brush, "Pincel", "Pinta o LED com a cor escolhida"),
+                            (Tool::Eraser, "Borracha", "O LED volta a seguir o efeito"),
+                            (Tool::Picker, "Conta-gotas", "Copia a cor de um LED"),
+                        ] {
+                            if ui
+                                .selectable_label(self.tool == t, n)
+                                .on_hover_text(tip)
+                                .clicked()
+                            {
+                                self.tool = t;
                             }
                         }
                     });
-                }
-                section(ui, "Aparelho inteiro");
-                ui.horizontal(|ui| {
-                    if ui.button("Pintar tudo").clicked() {
-                        cfg.paint = (0..dev.leds.len()).map(|i| (i, brush)).collect();
+                    section(ui, "Cor do pincel");
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().interact_size = vec2(64.0, 32.0);
+                        ui.color_edit_button_srgb(&mut self.brush);
+                        ui.label(
+                            RichText::new("Clique para escolher qualquer cor")
+                                .size(12.5)
+                                .color(DIM),
+                        );
+                    });
+                    ui.add_space(6.0);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(7.0, 7.0);
+                        for c in QUICK {
+                            if swatch(ui, *c, self.brush == *c).clicked() {
+                                self.brush = *c;
+                                self.tool = Tool::Brush;
+                            }
+                        }
+                    });
+                    let brush = self.brush;
+                    let Some(cfg) = self.project.look.devices.get_mut(&dev.key) else {
+                        return;
+                    };
+                    if dev.kind == Kind::Keyboard {
+                        section(ui, "Pintar um grupo de teclas");
+                        ui.horizontal_wrapped(|ui| {
+                            for (name, test) in KEY_GROUPS {
+                                if ui.button(*name).clicked() {
+                                    for (i, l) in dev.leds.iter().enumerate() {
+                                        if test(l.strip_prefix("Key: ").unwrap_or(l)) {
+                                            cfg.paint.insert(i, brush);
+                                        }
+                                    }
+                                }
+                            }
+                        });
                     }
-                    if ui.add_enabled(!cfg.paint.is_empty(), egui::Button::new("Limpar pintura")).clicked() {
-                        cfg.paint.clear();
+                    section(ui, "Aparelho inteiro");
+                    ui.horizontal(|ui| {
+                        if ui.button("Pintar tudo").clicked() {
+                            cfg.paint = (0..dev.leds.len()).map(|i| (i, brush)).collect();
+                        }
+                        if ui
+                            .add_enabled(!cfg.paint.is_empty(), egui::Button::new("Limpar pintura"))
+                            .clicked()
+                        {
+                            cfg.paint.clear();
+                        }
+                    });
+                    ui.add_space(6.0);
+                    let n = cfg.paint.len();
+                    let msg = match n {
+                        0 => "Nada pintado: tudo segue o efeito.".to_string(),
+                        1 => "1 LED pintado. Os outros seguem o efeito.".to_string(),
+                        _ => format!("{n} LEDs pintados. Os outros seguem o efeito."),
+                    };
+                    ui.label(RichText::new(msg).color(DIM));
+                });
+            });
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(BG).inner_margin(Margin::same(20)))
+            .show(ui, |ui| {
+                title(
+                    ui,
+                    "Pintar LEDs",
+                    "Clique ou arraste sobre os LEDs. A cor pintada fica fixa por cima do efeito.",
+                );
+                ui.add_space(12.0);
+                ui.horizontal_wrapped(|ui| {
+                    for i in self.visible() {
+                        if ui.selectable_label(i == d, &devices[i].name).clicked() {
+                            self.paint_dev = i;
+                        }
                     }
                 });
-                ui.add_space(6.0);
-                let n = cfg.paint.len();
-                let msg = match n {
-                    0 => "Nada pintado: tudo segue o efeito.".to_string(),
-                    1 => "1 LED pintado. Os outros seguem o efeito.".to_string(),
-                    _ => format!("{n} LEDs pintados. Os outros seguem o efeito."),
-                };
-                ui.label(RichText::new(msg).color(DIM));
-            });
-        });
-        egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(Margin::same(20))).show(ui, |ui| {
-            title(ui, "Pintar LEDs", "Clique ou arraste sobre os LEDs. A cor pintada fica fixa por cima do efeito.");
-            ui.add_space(12.0);
-            ui.horizontal_wrapped(|ui| {
-                for i in self.visible() {
-                    if ui.selectable_label(i == d, &devices[i].name).clicked() {
-                        self.paint_dev = i;
-                    }
-                }
-            });
-            ui.add_space(16.0);
-            let space = ui.available_size();
-            let Some(cfg) = self.project.look.devices.get(&dev.key).cloned() else { return };
-            let drawn: Vec<(usize, Vec<Cell>, f32, f32)> = (0..dev.zones.len())
-                .filter(|z| dev.zones[*z].count > 0)
-                .map(|z| {
-                    let mut shape = cfg.zones.get(z).map_or(ZoneShape::Auto, |c| c.shape);
-                    // Em pé ocuparia a tela toda; aqui a fileira fica deitada.
-                    if shape == ZoneShape::Column || (shape == ZoneShape::Auto && dev.kind == Kind::Ram) {
-                        shape = ZoneShape::Row;
-                    }
-                    let (c, w, h) = zone_cells(dev, z, shape);
-                    (z, c, w, h)
-                })
-                .collect();
-            let wide = drawn.iter().map(|d| d.2).fold(1.0, f32::max);
-            let tall: f32 = drawn.iter().map(|d| d.3).sum();
-            let unit = (space.x / wide).min((space.y - 46.0 * drawn.len() as f32) / tall).clamp(8.0, 64.0);
-            let (down, pointer) = ui.input(|i| (i.pointer.primary_down(), i.pointer.interact_pos()));
-            for (z, cells, w, h) in &drawn {
-                if drawn.len() > 1 {
-                    ui.label(RichText::new(dev.zone_title(*z)).color(DIM));
-                    ui.add_space(4.0);
-                }
-                let (area, resp) = ui.allocate_exact_size(vec2(w * unit, h * unit), Sense::click_and_drag());
-                access(&resp, &dev.zone_title(*z), false);
-                for (i, c) in cells.iter().enumerate() {
-                    let led = dev.zones[*z].start + i;
-                    let r = Rect::from_min_size(area.min + vec2(c.x, c.y) * unit, vec2(c.w, c.h) * unit).shrink(1.5);
-                    let over = pointer.is_some_and(|p| r.expand(1.5).contains(p)) && (resp.hovered() || resp.dragged());
-                    if over && (resp.clicked() || (down && resp.is_pointer_button_down_on())) {
-                        self.touch(&dev.key, d, led);
-                    }
-                    let col = lift(self.led_color(d, led));
-                    let painted = cfg.paint.contains_key(&led);
-                    let edge = if over { Stroke::new(2.0, TEXT) } else if painted { Stroke::new(1.5, ACCENT) } else { Stroke::NONE };
-                    let p = ui.painter();
-                    p.rect(r, (unit * 0.14) as u8, col, edge, StrokeKind::Inside);
-                    let label = if dev.kind == Kind::Keyboard { key_label(&dev.leds[led]) } else { (i + 1).to_string() };
-                    let size = (unit * if label.chars().count() > 3 { 0.25 } else { 0.32 }).clamp(8.0, 16.0);
-                    p.with_clip_rect(r).text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(size), ink(col));
-                }
                 ui.add_space(16.0);
-            }
-            ui.label(RichText::new("Contorno laranja: LED pintado à mão.").color(DIM));
-        });
+                let space = ui.available_size();
+                let Some(cfg) = self.project.look.devices.get(&dev.key).cloned() else {
+                    return;
+                };
+                let drawn: Vec<(usize, Vec<Cell>, f32, f32)> = (0..dev.zones.len())
+                    .filter(|z| dev.zones[*z].count > 0)
+                    .map(|z| {
+                        let mut shape = cfg.zones.get(z).map_or(ZoneShape::Auto, |c| c.shape);
+                        // Em pé ocuparia a tela toda; aqui a fileira fica deitada.
+                        if shape == ZoneShape::Column
+                            || (shape == ZoneShape::Auto && dev.kind == Kind::Ram)
+                        {
+                            shape = ZoneShape::Row;
+                        }
+                        let (c, w, h) = zone_cells(dev, z, shape);
+                        (z, c, w, h)
+                    })
+                    .collect();
+                let wide = drawn.iter().map(|d| d.2).fold(1.0, f32::max);
+                let tall: f32 = drawn.iter().map(|d| d.3).sum();
+                let unit = (space.x / wide)
+                    .min((space.y - 46.0 * drawn.len() as f32) / tall)
+                    .clamp(8.0, 64.0);
+                let (down, pointer) =
+                    ui.input(|i| (i.pointer.primary_down(), i.pointer.interact_pos()));
+                for (z, cells, w, h) in &drawn {
+                    if drawn.len() > 1 {
+                        ui.label(RichText::new(dev.zone_title(*z)).color(DIM));
+                        ui.add_space(4.0);
+                    }
+                    let (area, resp) =
+                        ui.allocate_exact_size(vec2(w * unit, h * unit), Sense::click_and_drag());
+                    access(&resp, &dev.zone_title(*z), false);
+                    for (i, c) in cells.iter().enumerate() {
+                        let led = dev.zones[*z].start + i;
+                        let r = Rect::from_min_size(
+                            area.min + vec2(c.x, c.y) * unit,
+                            vec2(c.w, c.h) * unit,
+                        )
+                        .shrink(1.5);
+                        let over = pointer.is_some_and(|p| r.expand(1.5).contains(p))
+                            && (resp.hovered() || resp.dragged());
+                        if over && (resp.clicked() || (down && resp.is_pointer_button_down_on())) {
+                            self.touch(&dev.key, d, led);
+                        }
+                        let col = lift(self.led_color(d, led));
+                        let painted = cfg.paint.contains_key(&led);
+                        let edge = if over {
+                            Stroke::new(2.0, TEXT)
+                        } else if painted {
+                            Stroke::new(1.5, ACCENT)
+                        } else {
+                            Stroke::NONE
+                        };
+                        let p = ui.painter();
+                        p.rect(r, (unit * 0.14) as u8, col, edge, StrokeKind::Inside);
+                        let label = if dev.kind == Kind::Keyboard {
+                            key_label(&dev.leds[led])
+                        } else {
+                            (i + 1).to_string()
+                        };
+                        let size = (unit
+                            * if label.chars().count() > 3 {
+                                0.25
+                            } else {
+                                0.32
+                            })
+                        .clamp(8.0, 16.0);
+                        p.with_clip_rect(r).text(
+                            r.center(),
+                            Align2::CENTER_CENTER,
+                            label,
+                            FontId::proportional(size),
+                            ink(col),
+                        );
+                    }
+                    ui.add_space(16.0);
+                }
+                ui.label(RichText::new("Contorno laranja: LED pintado à mão.").color(DIM));
+            });
     }
 
     fn touch(&mut self, key: &str, dev: usize, led: usize) {
@@ -1058,7 +1440,9 @@ impl App {
                 }
             }
             t => {
-                let Some(cfg) = self.project.look.devices.get_mut(key) else { return };
+                let Some(cfg) = self.project.look.devices.get_mut(key) else {
+                    return;
+                };
                 if t == Tool::Brush {
                     cfg.paint.insert(led, self.brush);
                 } else {
@@ -1198,7 +1582,10 @@ impl App {
 
     fn background_settings(&mut self, ui: &mut Ui) {
         section(ui, "Segundo plano");
-        ui.checkbox(&mut self.project.close_to_tray, "Ao fechar a janela no X, continuar na bandeja do sistema");
+        ui.checkbox(
+            &mut self.project.close_to_tray,
+            "Ao fechar a janela no X, continuar na bandeja do sistema",
+        );
         let msg = if !self.project.close_to_tray {
             "Fechar a janela encerra o programa, e os efeitos param. Com ela só minimizada, eles continuam."
         } else if self.shot.is_some() || self.stays_in_tray() {
@@ -1217,7 +1604,10 @@ impl App {
         }
         section(ui, "Iniciar com o computador");
         let mut on = self.startup.on;
-        if ui.checkbox(&mut on, "Abrir o NexRGB quando o computador ligar").changed() {
+        if ui
+            .checkbox(&mut on, "Abrir o NexRGB quando o computador ligar")
+            .changed()
+        {
             self.startup.set(on);
             // Abrir sem conectar não acenderia nada.
             self.project.auto_connect |= self.startup.on;
@@ -1225,11 +1615,16 @@ impl App {
         ui.add_enabled_ui(self.startup.on, |ui| {
             ui.horizontal(|ui| {
                 ui.add_space(24.0);
-                ui.checkbox(&mut self.project.start_minimized, "Começar em segundo plano, sem abrir a janela na frente");
+                ui.checkbox(
+                    &mut self.project.start_minimized,
+                    "Começar em segundo plano, sem abrir a janela na frente",
+                );
             });
         });
         if let Some(e) = &self.startup.error {
-            ui.label(RichText::new(format!("Não consegui mudar o início automático: {e}")).color(BAD));
+            ui.label(
+                RichText::new(format!("Não consegui mudar o início automático: {e}")).color(BAD),
+            );
         }
         if !self.startup.on {
             return;
@@ -1243,10 +1638,14 @@ impl App {
                 "O {r} também abre junto com o computador, e os dois disputam as luzes. Desligue a opção de início \
                  dentro dele e confira a lista de início automático nas configurações do sistema."
             );
-            Frame::new().fill(CARD).corner_radius(8).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new(msg).color(ACCENT));
-            });
+            Frame::new()
+                .fill(CARD)
+                .corner_radius(8)
+                .inner_margin(Margin::symmetric(14, 10))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(msg).color(ACCENT));
+                });
         }
     }
 
@@ -1255,18 +1654,30 @@ impl App {
         s.frames += 1;
         if s.frames == 120 {
             let (path, state) = (s.path.clone(), s.state.clone());
-            ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
-                let bytes: Vec<u8> = img.pixels().iter().flat_map(|p| [p.r(), p.g(), p.b()]).collect();
-                if let Some(dir) = path.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let [w, h] = img.resolution();
-                let r = image::save_buffer(&path, &bytes, w as u32, h as u32, image::ColorType::Rgb8);
-                if let Err(e) = &r {
-                    eprintln!("não consegui salvar a imagem: {e}");
-                }
-                state.store(if r.is_ok() { 1 } else { 2 }, Ordering::SeqCst);
-            })));
+            ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::ScreenshotCallback::new(
+                move |img| {
+                    let bytes: Vec<u8> = img
+                        .pixels()
+                        .iter()
+                        .flat_map(|p| [p.r(), p.g(), p.b()])
+                        .collect();
+                    if let Some(dir) = path.parent() {
+                        let _ = std::fs::create_dir_all(dir);
+                    }
+                    let [w, h] = img.resolution();
+                    let r = image::save_buffer(
+                        &path,
+                        &bytes,
+                        w as u32,
+                        h as u32,
+                        image::ColorType::Rgb8,
+                    );
+                    if let Err(e) = &r {
+                        eprintln!("não consegui salvar a imagem: {e}");
+                    }
+                    state.store(if r.is_ok() { 1 } else { 2 }, Ordering::SeqCst);
+                },
+            )));
         }
     }
 }
@@ -1288,12 +1699,20 @@ impl App {
         Panel::left("menu")
             .exact_size(196.0)
             .resizable(false)
-            .frame(Frame::new().fill(PANEL).inner_margin(Margin::symmetric(12, 0)))
+            .frame(
+                Frame::new()
+                    .fill(PANEL)
+                    .inner_margin(Margin::symmetric(12, 0)),
+            )
             .show(ui, |ui| self.nav(ui));
         Panel::top("topo")
             .exact_size(58.0)
             .resizable(false)
-            .frame(Frame::new().fill(PANEL).inner_margin(Margin::symmetric(20, 0)))
+            .frame(
+                Frame::new()
+                    .fill(PANEL)
+                    .inner_margin(Margin::symmetric(20, 0)),
+            )
             .show(ui, |ui| self.top(ui));
         match self.view {
             View::Map => self.map_view(ui),
@@ -1305,7 +1724,13 @@ impl App {
         }
         self.push(&ctx);
         self.shoot(&ctx);
-        let wait = if self.shot.is_some() { 0 } else if ctx.input(|i| i.focused) { 33 } else { 80 };
+        let wait = if self.shot.is_some() {
+            0
+        } else if ctx.input(|i| i.focused) {
+            33
+        } else {
+            80
+        };
         ctx.request_repaint_after(Duration::from_millis(wait));
     }
 }
@@ -1327,7 +1752,11 @@ impl eframe::App for App {
             }
             Some(Ask::Show) => {
                 self.inbox.set_hidden(false);
-                for c in [ViewportCommand::Visible(true), ViewportCommand::Minimized(false), ViewportCommand::Focus] {
+                for c in [
+                    ViewportCommand::Visible(true),
+                    ViewportCommand::Minimized(false),
+                    ViewportCommand::Focus,
+                ] {
                     ctx.send_viewport_cmd(c);
                 }
             }
@@ -1349,7 +1778,10 @@ impl eframe::App for App {
             if state == 1 {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             } else if state == 2 || s.began.elapsed() > Duration::from_secs(20) {
-                eprintln!("a imagem não ficou pronta ({} quadros desenhados)", s.frames);
+                eprintln!(
+                    "a imagem não ficou pronta ({} quadros desenhados)",
+                    s.frames
+                );
                 std::process::exit(1);
             }
         }
@@ -1388,10 +1820,18 @@ type KeyTest = fn(&str) -> bool;
 const KEY_GROUPS: &[(&str, KeyTest)] = &[
     ("WASD", |k| matches!(k, "W" | "A" | "S" | "D")),
     ("Setas", |k| k.ends_with("Arrow")),
-    ("Letras", |k| k.len() == 1 && k.chars().all(|c| c.is_ascii_alphabetic())),
-    ("Números", |k| k.len() == 1 && k.chars().all(|c| c.is_ascii_digit())),
-    ("F1 a F12", |k| k.len() > 1 && k.starts_with('F') && k[1..].chars().all(|c| c.is_ascii_digit())),
-    ("Teclado numérico", |k| k.starts_with("Number Pad") || k == "Num Lock"),
+    ("Letras", |k| {
+        k.len() == 1 && k.chars().all(|c| c.is_ascii_alphabetic())
+    }),
+    ("Números", |k| {
+        k.len() == 1 && k.chars().all(|c| c.is_ascii_digit())
+    }),
+    ("F1 a F12", |k| {
+        k.len() > 1 && k.starts_with('F') && k[1..].chars().all(|c| c.is_ascii_digit())
+    }),
+    ("Teclado numérico", |k| {
+        k.starts_with("Number Pad") || k == "Num Lock"
+    }),
 ];
 
 fn theme(ctx: &egui::Context) {
@@ -1424,14 +1864,22 @@ fn theme(ctx: &egui::Context) {
         s.spacing.interact_size.y = 28.0;
         s.spacing.slider_width = 122.0;
         s.interaction.selectable_labels = false;
-        s.text_styles.insert(egui::TextStyle::Body, FontId::proportional(14.0));
-        s.text_styles.insert(egui::TextStyle::Button, FontId::proportional(14.0));
-        s.text_styles.insert(egui::TextStyle::Heading, FontId::proportional(19.0));
+        s.text_styles
+            .insert(egui::TextStyle::Body, FontId::proportional(14.0));
+        s.text_styles
+            .insert(egui::TextStyle::Button, FontId::proportional(14.0));
+        s.text_styles
+            .insert(egui::TextStyle::Heading, FontId::proportional(19.0));
     });
 }
 
 fn panel_frame() -> Frame {
-    Frame::new().fill(PANEL).inner_margin(Margin { left: 18, right: 10, top: 18, bottom: 10 })
+    Frame::new().fill(PANEL).inner_margin(Margin {
+        left: 18,
+        right: 10,
+        top: 18,
+        bottom: 10,
+    })
 }
 
 fn title(ui: &mut Ui, t: &str, sub: &str) {
@@ -1462,7 +1910,14 @@ fn percent(ui: &mut Ui, v: &mut f32) {
     ui.add(
         Slider::new(v, 0.0..=1.0)
             .custom_formatter(|v, _| format!("{:.0}%", v * 100.0))
-            .custom_parser(|s| s.trim().trim_end_matches('%').trim().parse::<f64>().ok().map(|v| v / 100.0)),
+            .custom_parser(|s| {
+                s.trim()
+                    .trim_end_matches('%')
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .map(|v| v / 100.0)
+            }),
     );
 }
 
@@ -1472,7 +1927,11 @@ fn primary(ui: &mut Ui, text: &str) -> Response {
 
 fn swatch(ui: &mut Ui, c: Rgb, on: bool) -> Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
-    let edge = if on { Stroke::new(2.5, ACCENT) } else { Stroke::new(1.0, LINE) };
+    let edge = if on {
+        Stroke::new(2.5, ACCENT)
+    } else {
+        Stroke::new(1.0, LINE)
+    };
     ui.painter().rect(r, 7, rgb(c), edge, StrokeKind::Inside);
     access(&resp, &format!("Cor {} {} {}", c[0], c[1], c[2]), on);
     resp.on_hover_cursor(CursorIcon::PointingHand)
@@ -1484,16 +1943,20 @@ fn access(r: &Response, name: &str, on: bool) {
 }
 
 fn effect_picker(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, e: &mut EffectCfg) {
-    egui::ComboBox::from_id_salt(id).selected_text(e.info().name).width(ui.available_width() - 8.0).height(420.0).show_ui(ui, |ui| {
-        for (g, n) in Group::ALL {
-            ui.label(RichText::new(n).size(12.0).color(DIM));
-            for i in EFFECTS.iter().filter(|i| i.group == g) {
-                if ui.selectable_label(e.id == i.id, i.name).clicked() && e.id != i.id {
-                    *e = EffectCfg::new(i.id);
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(e.info().name)
+        .width(ui.available_width() - 8.0)
+        .height(420.0)
+        .show_ui(ui, |ui| {
+            for (g, n) in Group::ALL {
+                ui.label(RichText::new(n).size(12.0).color(DIM));
+                for i in EFFECTS.iter().filter(|i| i.group == g) {
+                    if ui.selectable_label(e.id == i.id, i.name).clicked() && e.id != i.id {
+                        *e = EffectCfg::new(i.id);
+                    }
                 }
             }
-        }
-    });
+        });
 }
 
 fn effect_controls(ui: &mut Ui, e: &mut EffectCfg) {
@@ -1501,22 +1964,36 @@ fn effect_controls(ui: &mut Ui, e: &mut EffectCfg) {
     ui.add_space(6.0);
     if i.speed {
         row(ui, "Velocidade", |ui| {
-            ui.add(Slider::new(&mut e.speed, 0.0..=4.0).fixed_decimals(1).suffix("×"));
+            ui.add(
+                Slider::new(&mut e.speed, 0.0..=4.0)
+                    .fixed_decimals(1)
+                    .suffix("×"),
+            );
         });
     }
     if i.size {
         row(ui, "Tamanho", |ui| {
-            ui.add(Slider::new(&mut e.size, 0.3..=3.0).fixed_decimals(1).suffix("×"));
+            ui.add(
+                Slider::new(&mut e.size, 0.3..=3.0)
+                    .fixed_decimals(1)
+                    .suffix("×"),
+            );
         });
     }
     if i.angle {
         row(ui, "Direção", |ui| {
-            ui.add(Slider::new(&mut e.angle, 0.0..=360.0).step_by(5.0).suffix("°").fixed_decimals(0));
+            ui.add(
+                Slider::new(&mut e.angle, 0.0..=360.0)
+                    .step_by(5.0)
+                    .suffix("°")
+                    .fixed_decimals(0),
+            );
         });
     }
     if !i.colors.is_empty() {
         section(ui, if i.colors.len() == 1 { "Cor" } else { "Cores" });
-        e.colors.resize(i.colors.len().max(e.colors.len()), [255; 3]);
+        e.colors
+            .resize(i.colors.len().max(e.colors.len()), [255; 3]);
         ui.horizontal(|ui| {
             ui.spacing_mut().interact_size = vec2(52.0, 34.0);
             for c in &mut e.colors {
@@ -1536,23 +2013,43 @@ fn effect_controls(ui: &mut Ui, e: &mut EffectCfg) {
         } else {
             section(ui, "Combinações prontas");
             for (name, pal) in PALETTES {
-                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
+                let (r, resp) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
                 let p = ui.painter();
                 p.rect_filled(r, 7, if resp.hovered() { CARD_HI } else { CARD });
-                p.text(pos2(r.left() + 12.0, r.center().y), Align2::LEFT_CENTER, name, FontId::proportional(13.5), TEXT);
+                p.text(
+                    pos2(r.left() + 12.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    name,
+                    FontId::proportional(13.5),
+                    TEXT,
+                );
                 for (k, c) in pal.iter().enumerate() {
-                    p.circle_filled(pos2(r.right() - 58.0 + k as f32 * 20.0, r.center().y), 7.0, rgb(*c));
+                    p.circle_filled(
+                        pos2(r.right() - 58.0 + k as f32 * 20.0, r.center().y),
+                        7.0,
+                        rgb(*c),
+                    );
                 }
                 access(&resp, name, false);
                 if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                     let n = i.colors.len();
                     // Com duas cores, usa as pontas da combinação.
-                    e.colors = if n == 2 { vec![pal[0], pal[1]] } else { pal.to_vec() };
+                    e.colors = if n == 2 {
+                        vec![pal[0], pal[1]]
+                    } else {
+                        pal.to_vec()
+                    };
                 }
             }
         }
     }
-    if *e != (EffectCfg { phase: e.phase, ..EffectCfg::new(i.id) }) {
+    if *e
+        != (EffectCfg {
+            phase: e.phase,
+            ..EffectCfg::new(i.id)
+        })
+    {
         ui.add_space(12.0);
         if ui.button("Voltar ao padrão").clicked() {
             *e = EffectCfg::new(i.id);
@@ -1572,7 +2069,11 @@ fn lift(c: Color32) -> Color32 {
 
 fn ink(c: Color32) -> Color32 {
     let l = 0.299 * c.r() as f32 + 0.587 * c.g() as f32 + 0.114 * c.b() as f32;
-    if l > 125.0 { Color32::from_rgb(15, 15, 18) } else { Color32::WHITE }
+    if l > 125.0 {
+        Color32::from_rgb(15, 15, 18)
+    } else {
+        Color32::WHITE
+    }
 }
 
 /// Minúsculas sem acento, para a busca.
@@ -1604,15 +2105,24 @@ fn sample_image(fx: &EffectCfg, s: &Readings, w: usize, h: usize, dim: f32) -> C
 }
 
 fn paint_texture(ui: &Ui, tex: &TextureHandle, r: Rect, radius: impl Into<CornerRadius>) {
-    egui::Image::from_texture((tex.id(), r.size())).corner_radius(radius).paint_at(ui, r);
+    egui::Image::from_texture((tex.id(), r.size()))
+        .corner_radius(radius)
+        .paint_at(ui, r);
 }
 
 /// Etiqueta com o nome do aparelho, sempre dentro do mapa.
 fn tag(p: &egui::Painter, area: Rect, over: Rect, text: &str) {
     let g = p.layout_no_wrap(text.to_string(), FontId::proportional(13.0), TEXT);
     let size = g.size() + vec2(16.0, 8.0);
-    let y = if over.top() - size.y - 6.0 > area.top() { over.top() - size.y - 6.0 } else { over.bottom() + 6.0 };
-    let x = over.left().clamp(area.left() + 4.0, (area.right() - size.x - 4.0).max(area.left() + 4.0));
+    let y = if over.top() - size.y - 6.0 > area.top() {
+        over.top() - size.y - 6.0
+    } else {
+        over.bottom() + 6.0
+    };
+    let x = over.left().clamp(
+        area.left() + 4.0,
+        (area.right() - size.x - 4.0).max(area.left() + 4.0),
+    );
     let r = Rect::from_min_size(pos2(x, y), size);
     p.rect_filled(r, 6, Color32::from_rgb(20, 21, 26));
     p.galley(r.min + vec2(8.0, 4.0), g, TEXT);
@@ -1641,13 +2151,20 @@ fn nav_icon(p: &egui::Painter, c: Pos2, v: View, col: Color32) {
             }
         }
         View::Paint => {
-            p.line_segment([c + vec2(7.0, -7.0), c + vec2(-1.0, 1.0)], Stroke::new(2.6, col));
+            p.line_segment(
+                [c + vec2(7.0, -7.0), c + vec2(-1.0, 1.0)],
+                Stroke::new(2.6, col),
+            );
             p.circle_filled(c + vec2(-4.0, 4.0), 3.6, col);
         }
         View::Scenes => {
             for i in 0..2 {
                 for j in 0..2 {
-                    p.rect_filled(bx(-7.5 + i as f32 * 8.5, -7.5 + j as f32 * 8.5, 6.5, 6.5), 2, col);
+                    p.rect_filled(
+                        bx(-7.5 + i as f32 * 8.5, -7.5 + j as f32 * 8.5, 6.5, 6.5),
+                        2,
+                        col,
+                    );
                 }
             }
         }
@@ -1675,7 +2192,14 @@ mod tests {
         /// Abre as telas sem janela; no modo de foto nada é salvo nem conectado.
         fn new(view: View) -> Self {
             let ctx = egui::Context::default();
-            let open = Opening { shot: Some("nunca.png".into()), view, port: 1, login: false, reconnect: false, only: None };
+            let open = Opening {
+                shot: Some("nunca.png".into()),
+                view,
+                port: 1,
+                login: false,
+                reconnect: false,
+                only: None,
+            };
             let mut app = App::new(open);
             app.attach(&ctx);
             app.startup = Startup::new(None);
@@ -1686,7 +2210,14 @@ mod tests {
                 name: "Teclado".into(),
                 kind: Kind::Keyboard,
                 location: String::new(),
-                zones: vec![crate::model::Zone { name: "Keyboard".into(), start: 0, count: 5, min: 5, max: 5, matrix: None }],
+                zones: vec![crate::model::Zone {
+                    name: "Keyboard".into(),
+                    start: 0,
+                    count: 5,
+                    min: 5,
+                    max: 5,
+                    matrix: None,
+                }],
                 leds: ["Escape", "W", "A", "S", "D"].map(key).to_vec(),
             });
             app.project = Project::default();
@@ -1710,12 +2241,20 @@ mod tests {
             };
             self.app.pull();
             let app = &mut self.app;
-            self.ctx.run_ui(input, |ui| app.draw(ui)).textures_delta.clear();
+            self.ctx
+                .run_ui(input, |ui| app.draw(ui))
+                .textures_delta
+                .clear();
         }
 
         fn button(&mut self, pos: Pos2, pressed: bool) {
             let button = egui::PointerButton::Primary;
-            self.step(vec![egui::Event::PointerButton { pos, button, pressed, modifiers: Default::default() }]);
+            self.step(vec![egui::Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: Default::default(),
+            }]);
         }
 
         fn drag(&mut self, path: &[Pos2]) {
@@ -1734,8 +2273,11 @@ mod tests {
         let mut h = Hand::new(View::Paint);
         h.app.brush = [1, 2, 3];
         // Varre a área inteira das teclas, linha por linha.
-        let path: Vec<Pos2> =
-            (0..60).flat_map(|y| (0..20).map(move |x| pos2(220.0 + x as f32 * 35.0, 205.0 + y as f32 * 5.0))).collect();
+        let path: Vec<Pos2> = (0..60)
+            .flat_map(|y| {
+                (0..20).map(move |x| pos2(220.0 + x as f32 * 35.0, 205.0 + y as f32 * 5.0))
+            })
+            .collect();
         h.drag(&path);
         let painted = h.app.project.look.devices["teclado"].paint.clone();
         assert_eq!(painted.len(), 5, "{painted:?}");
@@ -1757,8 +2299,18 @@ mod tests {
         let from = pos2(216.0 + before.x * k, 148.0 + before.y * k);
         h.drag(&[from, from + vec2(-20.0, 10.0), from + vec2(-91.0, 45.5)]);
         let after = &h.app.project.look.devices[&key].zones[0];
-        assert!((after.x - before.x + 40.0).abs() < 4.0, "{} -> {}", before.x, after.x);
-        assert!((after.y - before.y - 20.0).abs() < 4.0, "{} -> {}", before.y, after.y);
+        assert!(
+            (after.x - before.x + 40.0).abs() < 4.0,
+            "{} -> {}",
+            before.x,
+            after.x
+        );
+        assert!(
+            (after.y - before.y - 20.0).abs() < 4.0,
+            "{} -> {}",
+            before.y,
+            after.y
+        );
         assert_eq!(h.app.selected, Some((1, 0)));
     }
 
@@ -1778,7 +2330,10 @@ mod tests {
         assert_eq!(look.effect.id, "espiral");
         let cfg = &look.devices["teclado"];
         assert!(cfg.paint.is_empty());
-        assert!(!cfg.enabled && cfg.zones[0].x == 12.0, "a cena não muda o que descreve o PC");
+        assert!(
+            !cfg.enabled && cfg.zones[0].x == 12.0,
+            "a cena não muda o que descreve o PC"
+        );
     }
 
     #[cfg(target_os = "linux")]
@@ -1796,7 +2351,10 @@ mod tests {
             h.drag(&[pos2(228.0, y)]);
         }
         assert!(h.app.startup.error.is_none() && autostart::is_on(&root));
-        assert!(h.app.project.auto_connect, "abrir sem conectar não acenderia nada");
+        assert!(
+            h.app.project.auto_connect,
+            "abrir sem conectar não acenderia nada"
+        );
         h.drag(&[pos2(228.0, y)]);
         assert!(!h.app.startup.on && !autostart::is_on(&root));
         std::fs::remove_dir_all(root).unwrap();

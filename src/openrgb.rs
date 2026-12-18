@@ -47,11 +47,20 @@ type Res<T> = Result<T, String>;
 impl Client {
     pub fn connect(port: u16) -> Res<Self> {
         let addr = SocketAddr::from(([127, 0, 0, 1], port));
-        let stream = TcpStream::connect_timeout(&addr, Duration::from_millis(300)).map_err(|e| e.to_string())?;
+        let stream = TcpStream::connect_timeout(&addr, Duration::from_millis(300))
+            .map_err(|e| e.to_string())?;
         stream.set_nodelay(true).ok();
-        stream.set_read_timeout(Some(Duration::from_secs(4))).map_err(|e| e.to_string())?;
-        stream.set_write_timeout(Some(Duration::from_secs(4))).map_err(|e| e.to_string())?;
-        let mut c = Self { stream, protocol: 0, list_changed: false };
+        stream
+            .set_read_timeout(Some(Duration::from_secs(4)))
+            .map_err(|e| e.to_string())?;
+        stream
+            .set_write_timeout(Some(Duration::from_secs(4)))
+            .map_err(|e| e.to_string())?;
+        let mut c = Self {
+            stream,
+            protocol: 0,
+            list_changed: false,
+        };
         let reply = c.ask(0, PROTOCOL, &OUR_PROTOCOL.to_le_bytes())?;
         c.protocol = Reader::new(&reply).u32()?.min(OUR_PROTOCOL);
         c.send(0, CLIENT_NAME, b"NexRGB\0")?;
@@ -80,7 +89,9 @@ impl Client {
             return Err("resposta grande demais".into());
         }
         let mut body = vec![0; len];
-        self.stream.read_exact(&mut body).map_err(|e| e.to_string())?;
+        self.stream
+            .read_exact(&mut body)
+            .map_err(|e| e.to_string())?;
         Ok((f(4), f(8), body))
     }
 
@@ -100,9 +111,13 @@ impl Client {
     /// Lê avisos pendentes sem travar.
     pub fn poll(&mut self) -> Res<()> {
         loop {
-            self.stream.set_nonblocking(true).map_err(|e| e.to_string())?;
+            self.stream
+                .set_nonblocking(true)
+                .map_err(|e| e.to_string())?;
             let r = self.stream.peek(&mut [0u8; 1]);
-            self.stream.set_nonblocking(false).map_err(|e| e.to_string())?;
+            self.stream
+                .set_nonblocking(false)
+                .map_err(|e| e.to_string())?;
             match r {
                 Ok(0) => return Err("o OpenRGB foi fechado".into()),
                 Ok(_) => {
@@ -180,7 +195,10 @@ impl<'a> Reader<'a> {
         Self { b, at: 0 }
     }
     fn take(&mut self, n: usize) -> Res<&'a [u8]> {
-        let s = self.b.get(self.at..self.at + n).ok_or("dados incompletos do OpenRGB")?;
+        let s = self
+            .b
+            .get(self.at..self.at + n)
+            .ok_or("dados incompletos do OpenRGB")?;
         self.at += n;
         Ok(s)
     }
@@ -195,11 +213,17 @@ impl<'a> Reader<'a> {
     fn text(&mut self) -> Res<String> {
         let n = self.u16()?;
         let s = self.take(n)?;
-        Ok(String::from_utf8_lossy(s).trim_end_matches('\0').to_string())
+        Ok(String::from_utf8_lossy(s)
+            .trim_end_matches('\0')
+            .to_string())
     }
     fn colors(&mut self) -> Res<Vec<Rgb>> {
         let n = self.u16()?;
-        Ok(self.take(n * 4)?.chunks(4).map(|c| [c[0], c[1], c[2]]).collect())
+        Ok(self
+            .take(n * 4)?
+            .chunks(4)
+            .map(|c| [c[0], c[1], c[2]])
+            .collect())
     }
 }
 
@@ -228,7 +252,11 @@ fn parse_controller(b: &[u8], v: u32) -> Res<Found> {
         r.colors()?;
         if i as u32 == active {
             let direct = mode_name.eq_ignore_ascii_case("direct");
-            mode = Some(SavedMode { index: active, raw: b[start..r.at].to_vec(), direct });
+            mode = Some(SavedMode {
+                index: active,
+                raw: b[start..r.at].to_vec(),
+                direct,
+            });
         }
     }
     let n_zones = r.u16()?;
@@ -243,7 +271,10 @@ fn parse_controller(b: &[u8], v: u32) -> Res<Found> {
         if bytes >= 8 {
             let mut m = Reader::new(r.take(bytes)?);
             let (h, w) = (m.u32()? as usize, m.u32()? as usize);
-            let map: Vec<u32> = m.b[8..].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+            let map: Vec<u32> = m.b[8..]
+                .chunks_exact(4)
+                .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+                .collect();
             if w > 0 && h > 0 && w.checked_mul(h) == Some(map.len()) {
                 matrix = Some((w, h, map));
             }
@@ -254,7 +285,14 @@ fn parse_controller(b: &[u8], v: u32) -> Res<Found> {
                 r.take(12)?;
             }
         }
-        zones.push(Zone { name, start, count, min, max, matrix });
+        zones.push(Zone {
+            name,
+            start,
+            count,
+            min,
+            max,
+            matrix,
+        });
         start += count;
     }
     let mut leds = vec![];
@@ -268,7 +306,18 @@ fn parse_controller(b: &[u8], v: u32) -> Res<Found> {
         z.start = z.start.min(leds.len());
         z.count = z.count.min(leds.len() - z.start);
     }
-    Ok(Found { device: Device { key: String::new(), name, kind, location, zones, leds }, mode, colors })
+    Ok(Found {
+        device: Device {
+            key: String::new(),
+            name,
+            kind,
+            location,
+            zones,
+            leds,
+        },
+        mode,
+        colors,
+    })
 }
 
 #[cfg(test)]
@@ -280,15 +329,30 @@ mod tests {
     #[test]
     #[ignore]
     fn conversa_com_servidor_isolado() {
-        let port: u16 = std::env::var("NEXRGB_TESTE_PORTA").expect("defina NEXRGB_TESTE_PORTA").parse().unwrap();
-        assert_ne!(port, 6742, "nunca testar na porta padrão, que controla luzes reais");
+        let port: u16 = std::env::var("NEXRGB_TESTE_PORTA")
+            .expect("defina NEXRGB_TESTE_PORTA")
+            .parse()
+            .unwrap();
+        assert_ne!(
+            port, 6742,
+            "nunca testar na porta padrão, que controla luzes reais"
+        );
         let mut c = Client::connect(port).unwrap();
         let found = c.devices().unwrap();
         assert!(!found.is_empty());
         for (i, f) in found.iter().enumerate() {
             let n = f.device.leds.len();
-            println!("{} | {:?} | {} LEDs | {} zonas", f.device.name, f.device.kind, n, f.device.zones.len());
-            assert!(f.device.name.starts_with("Debug") || f.device.name.trim().is_empty(), "só aparelhos de mentira");
+            println!(
+                "{} | {:?} | {} LEDs | {} zonas",
+                f.device.name,
+                f.device.kind,
+                n,
+                f.device.zones.len()
+            );
+            assert!(
+                f.device.name.starts_with("Debug") || f.device.name.trim().is_empty(),
+                "só aparelhos de mentira"
+            );
             assert_eq!(f.device.zones.iter().map(|z| z.count).sum::<usize>(), n);
             let want: Vec<Rgb> = (0..n).map(|k| [k as u8, 200, 255 - k as u8]).collect();
             c.direct_mode(i).unwrap();

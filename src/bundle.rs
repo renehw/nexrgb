@@ -32,8 +32,13 @@ mod linux {
     use std::path::Path;
     use std::process::{Command, Stdio};
 
-    const FOLDERS: [&str; 5] =
-        ["/etc/udev/rules.d", "/run/udev/rules.d", "/usr/local/lib/udev/rules.d", "/usr/lib/udev/rules.d", "/lib/udev/rules.d"];
+    const FOLDERS: [&str; 5] = [
+        "/etc/udev/rules.d",
+        "/run/udev/rules.d",
+        "/usr/local/lib/udev/rules.d",
+        "/usr/lib/udev/rules.d",
+        "/lib/udev/rules.d",
+    ];
 
     /// O mesmo que os pacotes oficiais do OpenRGB instalam: as regras e o módulo das memórias.
     /// As regras chegam pela entrada padrão: o administrador não enxerga dentro de um AppImage montado.
@@ -55,26 +60,43 @@ udevadm trigger";
         folders
             .iter()
             .flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten())
-            .any(|e| e.file_name().to_str().is_some_and(|n| n.to_lowercase().contains("openrgb") && n.ends_with(".rules")))
+            .any(|e| {
+                e.file_name()
+                    .to_str()
+                    .is_some_and(|n| n.to_lowercase().contains("openrgb") && n.ends_with(".rules"))
+            })
     }
 
     /// Pede a senha de administrador pela janela do sistema e instala as regras. Bloqueia até a resposta.
     pub fn allow() -> Result<(), String> {
-        let mut cmd = Command::new(super::openrgb().ok_or("o OpenRGB embutido não foi encontrado")?);
-        super::APPIMAGE_VARS.iter().for_each(|v| _ = cmd.env_remove(v));
-        let out = cmd.arg("--print-udev-rules").stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
-        let rules = rules(&String::from_utf8_lossy(&out.stdout)).ok_or("o OpenRGB não informou as regras de acesso")?;
+        let mut cmd =
+            Command::new(super::openrgb().ok_or("o OpenRGB embutido não foi encontrado")?);
+        super::APPIMAGE_VARS
+            .iter()
+            .for_each(|v| _ = cmd.env_remove(v));
+        let out = cmd
+            .arg("--print-udev-rules")
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
+        let rules = rules(&String::from_utf8_lossy(&out.stdout))
+            .ok_or("o OpenRGB não informou as regras de acesso")?;
         let mut child = Command::new("pkexec")
             .args(["/bin/sh", "-c", INSTALL])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()
             .map_err(|e| match e.kind() {
-                std::io::ErrorKind::NotFound => "falta o programa pkexec (pacote polkit)".to_string(),
+                std::io::ErrorKind::NotFound => {
+                    "falta o programa pkexec (pacote polkit)".to_string()
+                }
                 _ => e.to_string(),
             })?;
         // Se a pessoa cancelar, a escrita falha; o que explica o motivo é o código de saída.
-        let sent = child.stdin.take().map(|mut i| i.write_all(rules.as_bytes()));
+        let sent = child
+            .stdin
+            .take()
+            .map(|mut i| i.write_all(rules.as_bytes()));
         match child.wait().map_err(|e| e.to_string())?.code() {
             Some(0) => sent.unwrap_or(Ok(())).map_err(|e| e.to_string()),
             Some(126 | 127) => Err("a autorização foi cancelada ou negada".into()),
@@ -86,7 +108,9 @@ udevadm trigger";
     pub fn rules(text: &str) -> Option<String> {
         let start = text.find("#--")?;
         let rules = &text[start..];
-        rules.contains("TAG+=\"uaccess\"").then(|| rules.to_string())
+        rules
+            .contains("TAG+=\"uaccess\"")
+            .then(|| rules.to_string())
     }
 }
 
@@ -110,7 +134,10 @@ mod tests {
     #[test]
     fn so_instala_regras_de_verdade() {
         let good = "#---#\nKERNEL==\"i2c-[0-99]*\", TAG+=\"uaccess\"\n";
-        assert_eq!(rules(&format!("aviso qualquer\n{good}")).as_deref(), Some(good));
+        assert_eq!(
+            rules(&format!("aviso qualquer\n{good}")).as_deref(),
+            Some(good)
+        );
         assert_eq!(rules(""), None);
         assert_eq!(rules("#--- erro"), None);
     }

@@ -37,7 +37,8 @@ impl Readings {
         };
         for (i, b) in r.bands.iter_mut().enumerate() {
             let f = i as f32;
-            *b = (0.5 + 0.3 * (t * (2.0 + f * 0.37) + f).sin() + 0.15 * (t * 5.3 + f * 2.0).sin()).clamp(0.05, 1.0);
+            *b = (0.5 + 0.3 * (t * (2.0 + f * 0.37) + f).sin() + 0.15 * (t * 5.3 + f * 2.0).sin())
+                .clamp(0.05, 1.0);
         }
         r
     }
@@ -56,7 +57,10 @@ pub struct Sensors {
 impl Sensors {
     pub fn new() -> Self {
         Self {
-            now: Readings { temp: 45.0, ..Default::default() },
+            now: Readings {
+                temp: 45.0,
+                ..Default::default()
+            },
             last: None,
             system: System::new().ok(),
             temp: find_temp(),
@@ -66,7 +70,10 @@ impl Sensors {
     }
 
     pub fn update(&mut self, want_audio: bool) {
-        if self.last.is_none_or(|l| l.elapsed() > Duration::from_millis(700)) {
+        if self
+            .last
+            .is_none_or(|l| l.elapsed() > Duration::from_millis(700))
+        {
             self.last = Some(Instant::now());
             if let Some(sys) = &mut self.system {
                 sys.refresh_cpu_usage();
@@ -93,7 +100,11 @@ impl Sensors {
         if self.audio.as_mut().is_some_and(|a| !a.alive()) {
             self.audio = None;
         }
-        if self.audio.is_none() && self.audio_retry.is_none_or(|r| r.elapsed() > Duration::from_secs(5)) {
+        if self.audio.is_none()
+            && self
+                .audio_retry
+                .is_none_or(|r| r.elapsed() > Duration::from_secs(5))
+        {
             self.audio_retry = Some(Instant::now());
             self.audio = Audio::start();
         }
@@ -101,7 +112,11 @@ impl Sensors {
             let v = a.bands();
             for i in 0..BANDS {
                 let (old, new) = (self.now.bands[i], v[i]);
-                self.now.bands[i] = if new > old { old + (new - old) * 0.7 } else { old + (new - old) * 0.18 };
+                self.now.bands[i] = if new > old {
+                    old + (new - old) * 0.7
+                } else {
+                    old + (new - old) * 0.18
+                };
             }
             self.now.level = self.now.bands.iter().sum::<f32>() / BANDS as f32;
         }
@@ -116,15 +131,30 @@ fn plausible(t: Option<f32>) -> Option<f32> {
 fn find_temp() -> Option<(Components, usize)> {
     let all = Components::new_with_refreshed_list().ok()?;
     // Um sensor sem leitura plausível fica sem nome, para nunca ser escolhido.
-    let label = |c: &sysinfo::Component| plausible(c.temperature()).map_or(String::new(), |_| c.label().to_lowercase());
+    let label = |c: &sysinfo::Component| {
+        plausible(c.temperature()).map_or(String::new(), |_| c.label().to_lowercase())
+    };
     let i = best_label(&all.iter().map(label).collect::<Vec<_>>())?;
     Some((all, i))
 }
 
 fn best_label(labels: &[String]) -> Option<usize> {
     // AMD, Intel, Macs com chip da Apple, Macs com Intel e, no Windows, o sensor geral.
-    const WANTED: &[&str] = &["tctl", "tdie", "k10temp", "zenpower", "package id", "coretemp", "pacc", "cpu", "soc mtr", "computer"];
-    WANTED.iter().find_map(|w| labels.iter().position(|l| l.contains(w)))
+    const WANTED: &[&str] = &[
+        "tctl",
+        "tdie",
+        "k10temp",
+        "zenpower",
+        "package id",
+        "coretemp",
+        "pacc",
+        "cpu",
+        "soc mtr",
+        "computer",
+    ];
+    WANTED
+        .iter()
+        .find_map(|w| labels.iter().position(|l| l.contains(w)))
 }
 
 const RATE: f32 = 22050.0;
@@ -146,7 +176,14 @@ mod pulse {
     impl Audio {
         pub fn start() -> Option<Self> {
             let mut child = Command::new("parec")
-                .args(["--device=@DEFAULT_MONITOR@", "--format=s16le", "--rate=22050", "--channels=1", "--latency-msec=25", "--client-name=NexRGB"])
+                .args([
+                    "--device=@DEFAULT_MONITOR@",
+                    "--format=s16le",
+                    "--rate=22050",
+                    "--channels=1",
+                    "--latency-msec=25",
+                    "--client-name=NexRGB",
+                ])
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
@@ -160,7 +197,10 @@ mod pulse {
                 let mut buf = [0u8; 1024];
                 while out.read_exact(&mut buf).is_ok() {
                     window.drain(..buf.len() / 2);
-                    window.extend(buf.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0));
+                    window.extend(
+                        buf.chunks_exact(2)
+                            .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0),
+                    );
                     if let Ok(mut t) = target.lock() {
                         *t = bands(&window);
                     }
@@ -209,7 +249,10 @@ mod system_audio {
         pub fn start() -> Option<Self> {
             let device = cpal::default_host().default_output_device()?;
             let config = device.default_output_config().ok()?;
-            let window: Window = Arc::new(Mutex::new((VecDeque::from(vec![0.0; WINDOW]), Instant::now())));
+            let window: Window = Arc::new(Mutex::new((
+                VecDeque::from(vec![0.0; WINDOW]),
+                Instant::now(),
+            )));
             let broken = Arc::new(AtomicBool::new(false));
             let stream = match config.sample_format() {
                 SampleFormat::F32 => open::<f32>(&device, config.into(), &window, &broken),
@@ -218,7 +261,11 @@ mod system_audio {
                 _ => None,
             }?;
             stream.play().ok()?;
-            Some(Self { _stream: stream, window, broken })
+            Some(Self {
+                _stream: stream,
+                window,
+                broken,
+            })
         }
 
         pub fn alive(&mut self) -> bool {
@@ -226,7 +273,9 @@ mod system_audio {
         }
 
         pub fn bands(&self) -> [f32; BANDS] {
-            let Ok(w) = self.window.lock() else { return [0.0; BANDS] };
+            let Ok(w) = self.window.lock() else {
+                return [0.0; BANDS];
+            };
             // Com o PC em silêncio o Windows para de mandar som, em vez de mandar zeros.
             if w.1.elapsed() > Duration::from_millis(200) {
                 return [0.0; BANDS];
@@ -237,7 +286,12 @@ mod system_audio {
         }
     }
 
-    fn open<T: SizedSample>(device: &cpal::Device, config: cpal::StreamConfig, window: &Window, broken: &Arc<AtomicBool>) -> Option<cpal::Stream>
+    fn open<T: SizedSample>(
+        device: &cpal::Device,
+        config: cpal::StreamConfig,
+        window: &Window,
+        broken: &Arc<AtomicBool>,
+    ) -> Option<cpal::Stream>
     where
         f32: FromSample<T>,
     {
@@ -278,7 +332,12 @@ struct Mono {
 #[cfg(any(test, not(target_os = "linux")))]
 impl Mono {
     fn new(rate: f32, channels: usize) -> Self {
-        Self { step: (rate * channels as f32 / RATE).max(1.0), filled: 0.0, sum: 0.0, count: 0 }
+        Self {
+            step: (rate * channels as f32 / RATE).max(1.0),
+            filled: 0.0,
+            sum: 0.0,
+            count: 0,
+        }
     }
 
     fn feed(&mut self, input: impl Iterator<Item = f32>, mut out: impl FnMut(f32)) {
@@ -327,8 +386,19 @@ mod tests {
     #[test]
     fn escolhe_o_sensor_do_processador() {
         let pick = |l: &[&str]| best_label(&l.iter().map(|s| s.to_lowercase()).collect::<Vec<_>>());
-        assert_eq!(pick(&["amdgpu edge", "nvme Composite", "k10temp Tccd1", "k10temp Tctl"]), Some(3));
-        assert_eq!(pick(&["acpitz temp1", "coretemp Core 0", "coretemp Package id 0"]), Some(2));
+        assert_eq!(
+            pick(&[
+                "amdgpu edge",
+                "nvme Composite",
+                "k10temp Tccd1",
+                "k10temp Tctl"
+            ]),
+            Some(3)
+        );
+        assert_eq!(
+            pick(&["acpitz temp1", "coretemp Core 0", "coretemp Package id 0"]),
+            Some(2)
+        );
         assert_eq!(pick(&["gas gauge battery", "PMU tdie1"]), Some(1));
         assert_eq!(pick(&["Computer"]), Some(0));
         assert_eq!(pick(&["amdgpu edge"]), None);
@@ -342,17 +412,27 @@ mod tests {
             std::thread::sleep(Duration::from_millis(750));
             s.update(false);
         }
-        println!("processador {:.0}%, temperatura {:.1} (sensor: {})", s.now.cpu * 100.0, s.now.temp, s.now.has_temp);
+        println!(
+            "processador {:.0}%, temperatura {:.1} (sensor: {})",
+            s.now.cpu * 100.0,
+            s.now.temp,
+            s.now.has_temp
+        );
         assert!((0.0..=1.0).contains(&s.now.cpu) && s.now.temp.is_finite());
     }
 
     #[test]
     fn som_estereo_vira_mono() {
         for (rate, ch) in [(48000.0, 2usize), (44100.0, 2), (44100.0, 1), (96000.0, 6)] {
-            let tone = (0..rate as usize).flat_map(|n| std::iter::repeat_n((TAU * 90.0 * n as f32 / rate).sin() * 0.5, ch));
+            let tone = (0..rate as usize)
+                .flat_map(|n| std::iter::repeat_n((TAU * 90.0 * n as f32 / rate).sin() * 0.5, ch));
             let mut out = vec![];
             Mono::new(rate, ch).feed(tone, |v| out.push(v));
-            assert!((out.len() as f32 - RATE).abs() < 60.0, "{rate} {ch}: {}", out.len());
+            assert!(
+                (out.len() as f32 - RATE).abs() < 60.0,
+                "{rate} {ch}: {}",
+                out.len()
+            );
             let b = bands(&out[out.len() - WINDOW..]);
             let peak = (0..BANDS).max_by(|x, y| b[*x].total_cmp(&b[*y])).unwrap();
             assert!(peak <= 2 && b[peak] > 0.5, "{b:?}");
@@ -361,7 +441,11 @@ mod tests {
 
     #[test]
     fn grave_e_agudo_em_lados_opostos() {
-        let tone = |f: f32| -> Vec<f32> { (0..WINDOW).map(|n| 0.5 * (TAU * f * n as f32 / RATE).sin()).collect() };
+        let tone = |f: f32| -> Vec<f32> {
+            (0..WINDOW)
+                .map(|n| 0.5 * (TAU * f * n as f32 / RATE).sin())
+                .collect()
+        };
         let peak = |b: [f32; BANDS]| (0..BANDS).max_by(|x, y| b[*x].total_cmp(&b[*y])).unwrap();
         assert!(peak(bands(&tone(90.0))) <= 2);
         assert!(peak(bands(&tone(5500.0))) >= 8);
