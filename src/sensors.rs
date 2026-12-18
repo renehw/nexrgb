@@ -83,7 +83,7 @@ impl Sensors {
                 }
             }
             let t = self.temp.as_mut().and_then(|(all, i)| {
-                let c = all.iter_mut().nth(*i)?;
+                let c = all.get_mut(*i)?;
                 c.refresh();
                 plausible(c.temperature())
             });
@@ -198,8 +198,10 @@ mod pulse {
                 while out.read_exact(&mut buf).is_ok() {
                     window.drain(..buf.len() / 2);
                     window.extend(
-                        buf.chunks_exact(2)
-                            .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0),
+                        buf.as_chunks()
+                            .0
+                            .iter()
+                            .map(|b| i16::from_le_bytes(*b) as f32 / 32768.0),
                     );
                     if let Ok(mut t) = target.lock() {
                         *t = bands(&window);

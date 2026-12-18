@@ -78,6 +78,11 @@ pub struct Device {
 }
 
 impl Device {
+    /// Tem LEDs ou pode vir a ter: uma controladora nova começa com todos os conectores em zero.
+    pub fn has_lights(&self) -> bool {
+        !self.leds.is_empty() || self.zones.iter().any(Zone::resizable)
+    }
+
     pub fn zone_title(&self, z: usize) -> String {
         let zone = &self.zones[z];
         let n = zone.name.to_lowercase();
@@ -87,7 +92,7 @@ impl Device {
                 .trim()
                 .to_string()
         } else if self.kind == Kind::Board && n.contains("mainboard") {
-            "NexRGB da placa".into()
+            "LEDs da placa".into()
         } else if self.kind == Kind::Keyboard {
             "Teclas".into()
         } else if self.kind == Kind::Ram {
@@ -174,15 +179,16 @@ pub fn parse_known_devices(text: &str) -> Option<Vec<Device>> {
             });
             start += count;
         }
-        if !leds.is_empty() {
-            out.push(Device {
-                key: String::new(),
-                name,
-                kind: Kind::from_type(c["type"].as_i64().unwrap_or(-1)),
-                location,
-                zones,
-                leds,
-            });
+        let dev = Device {
+            key: String::new(),
+            name,
+            kind: Kind::from_type(c["type"].as_i64().unwrap_or(-1)),
+            location,
+            zones,
+            leds,
+        };
+        if dev.has_lights() {
+            out.push(dev);
         }
     }
     finish_devices(&mut out);
@@ -197,7 +203,7 @@ pub fn sample_devices() -> Vec<Device> {
         kind,
         location: "exemplo".into(),
         zones: vec![Zone {
-            name: "NexRGB".into(),
+            name: "LEDs".into(),
             start: 0,
             count: n,
             min: n,
@@ -244,9 +250,12 @@ impl Shape {
     ];
 }
 
+/// Altura da fileira e suas teclas: nome, posição e largura.
+type KeyRow = (f32, &'static [(&'static str, f32, f32)]);
+
 /// Teclado físico: nome da tecla -> posição.
 fn key_cell(name: &str) -> Option<Cell> {
-    const ROWS: &[(f32, &[(&str, f32, f32)])] = &[
+    const ROWS: &[KeyRow] = &[
         (
             0.0,
             &[
@@ -711,5 +720,30 @@ impl Look {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reconhece_controladora_ainda_sem_leds() {
+        let zone = |max: u32| {
+            format!(
+                r#"[{{"name": "Addressable 1", "leds_count": 0, "leds_min": 0, "leds_max": {max}}}]"#
+            )
+        };
+        let text = format!(
+            r#"{{"controllers": [{{"name": "Fita", "zones": {}}}, {{"name": "Sem luz", "zones": {}}}]}}"#,
+            zone(120),
+            zone(0)
+        );
+        let names: Vec<String> = parse_known_devices(&text)
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(names, ["Fita"]);
     }
 }

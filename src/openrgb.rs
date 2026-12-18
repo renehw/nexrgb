@@ -272,8 +272,10 @@ fn parse_controller(b: &[u8], v: u32) -> Res<Found> {
             let mut m = Reader::new(r.take(bytes)?);
             let (h, w) = (m.u32()? as usize, m.u32()? as usize);
             let map: Vec<u32> = m.b[8..]
-                .chunks_exact(4)
-                .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+                .as_chunks()
+                .0
+                .iter()
+                .map(|c| u32::from_le_bytes(*c))
                 .collect();
             if w > 0 && h > 0 && w.checked_mul(h) == Some(map.len()) {
                 matrix = Some((w, h, map));

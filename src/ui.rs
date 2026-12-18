@@ -438,7 +438,7 @@ impl App {
 
     fn visible(&self) -> Vec<usize> {
         (0..self.devices.len())
-            .filter(|i| !self.devices[*i].leds.is_empty())
+            .filter(|i| self.devices[*i].has_lights())
             .collect()
     }
 
@@ -1131,7 +1131,27 @@ impl App {
 
     // ---------- aparelhos ----------
 
+    /// Conectado, mas sem nada para mostrar: o único aparelho foi desligado da tomada, por exemplo.
+    fn no_devices(&mut self, ui: &mut Ui, name: &str) {
+        egui::CentralPanel::default()
+            .frame(Frame::new().fill(BG).inner_margin(Margin::same(20)))
+            .show(ui, |ui| {
+                title(ui, name, "Nenhum aparelho com luz foi encontrado.");
+                ui.add_space(12.0);
+                self.notice(ui);
+                ui.label(
+                    RichText::new(
+                        "Confira se ele está ligado ao PC. Quando voltar, aparece aqui sozinho.",
+                    )
+                    .color(DIM),
+                );
+            });
+    }
+
     fn devices_view(&mut self, ui: &mut Ui) {
+        if self.devices.is_empty() {
+            return self.no_devices(ui, "Aparelhos");
+        }
         let d = self
             .selected
             .map_or(self.visible().first().copied().unwrap_or(0), |s| s.0)
@@ -1246,6 +1266,9 @@ impl App {
     // ---------- pintura ----------
 
     fn paint_view(&mut self, ui: &mut Ui) {
+        if self.devices.is_empty() {
+            return self.no_devices(ui, "Pintar LEDs");
+        }
         let devices = self.devices.clone();
         let d = self.paint_dev.min(devices.len() - 1);
         let dev = &devices[d];
@@ -1350,6 +1373,12 @@ impl App {
                     }
                 });
                 ui.add_space(16.0);
+                if dev.leds.is_empty() {
+                    let msg = "Este aparelho ainda está com zero LEDs. Em Aparelhos, \
+                           aumente \"LEDs ligados\" e conecte às luzes.";
+                    ui.label(RichText::new(msg).color(DIM));
+                    return;
+                }
                 let space = ui.available_size();
                 let Some(cfg) = self.project.look.devices.get(&dev.key).cloned() else {
                     return;
@@ -2036,7 +2065,7 @@ fn effect_controls(ui: &mut Ui, e: &mut EffectCfg) {
                     let n = i.colors.len();
                     // Com duas cores, usa as pontas da combinação.
                     e.colors = if n == 2 {
-                        vec![pal[0], pal[1]]
+                        vec![pal[0], pal[pal.len() - 1]]
                     } else {
                         pal.to_vec()
                     };
@@ -2364,6 +2393,48 @@ mod tests {
     fn todas_as_telas_abrem() {
         for (v, _, _) in View::ALL {
             Hand::new(v);
+        }
+    }
+
+    #[test]
+    fn telas_aguentam_os_aparelhos_sumirem_e_voltarem() {
+        for (v, _, _) in View::ALL {
+            let mut h = Hand::new(v);
+            let devs = h.app.devices.clone();
+            h.app.engine.lock().devices = Arc::new(vec![]);
+            h.step(vec![]);
+            assert!(h.app.devices.is_empty());
+            h.app.engine.lock().devices = devs;
+            h.step(vec![]);
+            assert_eq!(h.app.visible().len(), 4);
+        }
+    }
+
+    #[test]
+    fn controladora_com_zero_leds_pode_ser_ajustada() {
+        for (v, _, _) in View::ALL {
+            let mut h = Hand::new(v);
+            let zone = |max| crate::model::Zone {
+                name: "Addressable 1".into(),
+                start: 0,
+                count: 0,
+                min: 0,
+                max,
+                matrix: None,
+            };
+            let dev = |key: &str, max| Device {
+                key: key.into(),
+                name: key.into(),
+                kind: Kind::Strip,
+                location: String::new(),
+                zones: vec![zone(max)],
+                leds: vec![],
+            };
+            h.app.engine.lock().devices =
+                Arc::new(vec![dev("controladora", 120), dev("sem luz", 0)]);
+            h.step(vec![]);
+            assert_eq!(h.app.visible(), [0], "só a que pode ganhar LEDs");
+            h.step(vec![]);
         }
     }
 }

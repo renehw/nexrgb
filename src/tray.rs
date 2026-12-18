@@ -124,7 +124,10 @@ mod linux {
 
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
             let (mut data, w, h) = icon();
-            data.chunks_exact_mut(4).for_each(|p| p.rotate_right(1)); // RGBA -> ARGB
+            data.as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .for_each(|p| p.rotate_right(1)); // RGBA -> ARGB
             vec![ksni::Icon {
                 width: w as i32,
                 height: h as i32,

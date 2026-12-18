@@ -365,7 +365,7 @@ impl Engine {
             let Some(cfg) = look.devices.get(&d.key) else {
                 continue;
             };
-            if d.leds.is_empty() && d.zones.iter().all(|z| !z.resizable()) {
+            if !d.has_lights() {
                 continue;
             }
             if !cfg.enabled {
