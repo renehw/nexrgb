@@ -1,24 +1,29 @@
-//! Uma cópia por vez: duas enviariam cores diferentes aos mesmos LEDs.
+//! One copy at a time: two would send different colors to the same LEDs.
 //!
-//! Abrir de novo não some em silêncio: a cópia antiga fecha com calma e a nova assume.
-//! (No Wayland um programa não pode trazer a própria janela de volta para a frente.)
-//! As cópias conversam por arquivos pequenos, que funcionam igual nos três sistemas.
+//! Opening the program again is not silently ignored: the old copy closes gracefully and the new
+//! one takes over. (On Wayland a program cannot bring its own window back to the front.) The
+//! copies talk through small files, which work the same on all three systems.
 
+use crate::i18n::tr;
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// Tempo para a cópia antiga devolver as luzes e fechar o OpenRGB.
+/// How long the old copy has to give the lights back and close OpenRGB.
 const HANDOVER: Duration = Duration::from_secs(20);
 
-/// Enquanto existir, esta é a única cópia.
+/// While this value exists, this is the only copy.
 pub struct Only {
     dir: PathBuf,
     _lock: File,
 }
 
+/// Outcome of [`claim`].
+///
+/// `AlreadyOpen` means another copy stays in charge: the program was opened by the system, or the
+/// other copy showed its own window.
 pub enum Claim {
-    /// Pode abrir. `reconnect`: a cópia anterior estava controlando as luzes.
+    /// May open. `reconnect`: the previous copy was controlling the lights.
     Open {
         only: Only,
         reconnect: bool,
@@ -26,12 +31,12 @@ pub enum Claim {
     AlreadyOpen,
 }
 
-/// O que a cópia aberta faz quando outra é aberta.
+/// What the open copy does when another one is opened.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Reply {
-    /// Estava só na bandeja: ela mesma mostra a janela.
+    /// It was only in the tray: it shows the window itself.
     Show,
-    /// Fecha e passa a vez. `controlling`: estava controlando as luzes.
+    /// Closes and hands over. `controlling`: it was controlling the lights.
     Leave { controlling: bool },
 }
 
@@ -45,7 +50,7 @@ fn reply(dir: &Path) -> PathBuf {
     dir.join("nexrgb.resposta")
 }
 
-/// Pasta só desta pessoa, para a trava e os recados.
+/// Returns the folder that belongs to this user alone, for the lock and the notes.
 pub fn dir() -> Option<PathBuf> {
     if cfg!(target_os = "linux")
         && let Some(d) = std::env::var_os("XDG_RUNTIME_DIR")
@@ -57,7 +62,10 @@ pub fn dir() -> Option<PathBuf> {
     Some(d)
 }
 
-/// `login`: aberto pelo sistema; nesse caso nunca toma o lugar de quem já está aberto.
+/// Tries to become the only copy, asking an open one to hand over if there is one.
+///
+/// `login`: opened by the system; in that case it never takes the place of one that is already
+/// open.
 pub fn claim(dir: &Path, login: bool) -> Result<Claim, String> {
     let err = |e: std::io::Error| e.to_string();
     let lock = File::options()
@@ -81,7 +89,12 @@ pub fn claim(dir: &Path, login: bool) -> Result<Claim, String> {
         }
         if began.elapsed() > HANDOVER {
             let _ = std::fs::remove_file(request(dir));
-            return Err("outra cópia do NexRGB está aberta e não respondeu".into());
+            return Err(tr(
+                "another copy of NexRGB is open and did not respond",
+                "outra cópia do NexRGB está aberta e não respondeu",
+                "otra copia de NexRGB está abierta y no respondió",
+            )
+            .into());
         }
         if !asked {
             let _ = std::fs::remove_file(reply(dir));
@@ -90,7 +103,7 @@ pub fn claim(dir: &Path, login: bool) -> Result<Claim, String> {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    // Sem pedido, uma resposta achada aqui é resto de outra vez.
+    // Without a request, a reply found here is left over from another time.
     let reconnect = asked && std::fs::read(reply(dir)).is_ok_and(|r| r == b"1");
     let _ = std::fs::remove_file(reply(dir));
     let _ = std::fs::remove_file(request(dir));
@@ -104,14 +117,15 @@ pub fn claim(dir: &Path, login: bool) -> Result<Claim, String> {
 }
 
 impl Only {
-    /// Espera outra cópia ser aberta. `answer` decide na hora; `act` cumpre o que foi respondido.
+    /// Waits for another copy to be opened. `answer` decides on the spot; `act` carries out what
+    /// was answered.
     pub fn listen(
         self,
         answer: impl Fn() -> Reply + Send + 'static,
         act: impl Fn(Reply) + Send + 'static,
     ) {
         std::thread::spawn(move || {
-            // `self` fica vivo aqui: a trava só cai quando o programa termina.
+            // `self` stays alive here: the lock is only released when the program ends.
             loop {
                 act(self.wait_turn(&answer));
             }
@@ -140,7 +154,7 @@ mod tests {
     #[test]
     fn a_segunda_copia_pede_a_vez() {
         let d = crate::autostart::test_dir("unica");
-        std::fs::write(reply(&d), "1").unwrap(); // resto antigo
+        std::fs::write(reply(&d), "1").unwrap(); // old leftover
         let Claim::Open { only, reconnect } = claim(&d, true).unwrap() else {
             panic!("ninguém estava aberto")
         };
@@ -150,7 +164,7 @@ mod tests {
             "o início do sistema não toma a vez"
         );
         assert!(!request(&d).exists(), "nem pede");
-        // A primeira responde e só depois solta a trava, como ao fechar o programa.
+        // The first one answers and only then releases the lock, as when closing the program.
         let first = std::thread::spawn(move || {
             only.wait_turn(&|| Reply::Show);
             only.wait_turn(&|| Reply::Leave { controlling: true });

@@ -1,12 +1,13 @@
-//! Aparelhos, zonas, posições dos LEDs e o projeto que fica salvo.
+//! Devices, zones, LED positions and the project that gets saved.
 
 use crate::effects::EffectCfg;
+use crate::i18n::{Lang, Message, Text, tr, trf};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub type Rgb = [u8; 3];
 
-/// Tamanho do mapa de luz, em unidades próprias.
+/// Size of the light map, in the map's own units: `MAP_W` wide and `MAP_H` high.
 pub const MAP_W: f32 = 320.0;
 pub const MAP_H: f32 = 180.0;
 
@@ -37,26 +38,28 @@ impl Kind {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Board => "Placa-mãe",
-            Kind::Ram => "Memória",
-            Kind::Gpu => "Placa de vídeo",
-            Kind::Cooler => "Refrigeração",
-            Kind::Strip => "Fita de LED",
-            Kind::Keyboard => "Teclado",
-            Kind::Mouse => "Mouse",
-            Kind::Other => "Aparelho",
+            Kind::Board => tr("Motherboard", "Placa-mãe", "Placa base"),
+            Kind::Ram => tr("Memory", "Memória", "Memoria"),
+            Kind::Gpu => tr("Graphics card", "Placa de vídeo", "Tarjeta gráfica"),
+            Kind::Cooler => tr("Cooling", "Refrigeração", "Refrigeración"),
+            Kind::Strip => tr("LED strip", "Fita de LED", "Tira LED"),
+            Kind::Keyboard => tr("Keyboard", "Teclado", "Teclado"),
+            Kind::Mouse => tr("Mouse", "Mouse", "Ratón"),
+            Kind::Other => tr("Device", "Aparelho", "Dispositivo"),
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Zone {
+    /// Index of the zone's first LED in the device's `leds`.
     pub name: String,
     pub start: usize,
     pub count: usize,
+    /// Smallest number of LEDs the zone accepts; `max` is the largest.
     pub min: usize,
     pub max: usize,
-    /// (largura, altura, posições); u32::MAX marca um espaço vazio.
+    /// `(width, height, positions)`; `u32::MAX` marks an empty space.
     pub matrix: Option<(usize, usize, Vec<u32>)>,
 }
 
@@ -68,9 +71,13 @@ impl Zone {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Device {
-    /// Identidade estável: nome + ordem entre aparelhos de mesmo nome.
+    /// Stable identity: name + order among devices with the same name.
     pub key: String,
+    /// Name as the hardware reports it. It feeds `key`, so it never depends on the language:
+    /// use `title` to show it.
     pub name: String,
+    /// 1-based position among devices with the same `name`, when there are several.
+    pub number: Option<usize>,
     pub kind: Kind,
     pub location: String,
     pub zones: Vec<Zone>,
@@ -78,7 +85,8 @@ pub struct Device {
 }
 
 impl Device {
-    /// Tem LEDs ou pode vir a ter: uma controladora nova começa com todos os conectores em zero.
+    /// Returns whether it has LEDs or may come to have them: a new controller starts with every
+    /// connector at zero.
     pub fn has_lights(&self) -> bool {
         !self.leds.is_empty() || self.zones.iter().any(Zone::resizable)
     }
@@ -88,44 +96,83 @@ impl Device {
         let n = zone.name.to_lowercase();
         if zone.resizable() && n.contains("addressable") {
             let digits: String = n.chars().filter(|c| c.is_ascii_digit()).collect();
-            format!("Conector de fita/ventoinha {digits}")
-                .trim()
-                .to_string()
+            trf!(
+                "Strip/fan connector {digits}",
+                "Conector de fita/ventoinha {digits}",
+                "Conector de tira/ventilador {digits}"
+            )
+            .trim()
+            .to_string()
         } else if self.kind == Kind::Board && n.contains("mainboard") {
-            "LEDs da placa".into()
+            tr("Board LEDs", "LEDs da placa", "LED de la placa").into()
         } else if self.kind == Kind::Keyboard {
-            "Teclas".into()
+            tr("Keys", "Teclas", "Teclas").into()
         } else if self.kind == Kind::Ram {
-            "Pente".into()
+            tr("Module", "Pente", "Módulo").into()
+        } else if zone.name.trim().is_empty() {
+            tr("Zone", "Zona", "Zona").into()
         } else {
             zone.name.clone()
         }
     }
+
+    /// The name shown to people, in the current language: friendly names for the devices
+    /// we know, the kind when the hardware gave no name, and the number when there are
+    /// several with the same name.
+    pub fn title(&self) -> String {
+        let raw = self.name.trim();
+        let base = match NAMES.iter().find(|n| n.0 == raw) {
+            Some((_, t)) => t.get(),
+            None if raw.is_empty() || raw == DEFAULT_NAME => self.kind.label(),
+            None => raw,
+        };
+        match self.number {
+            Some(n) => format!("{base} {n}"),
+            None => base.into(),
+        }
+    }
 }
 
-/// Dá chaves e nomes amigáveis a uma lista recém-lida.
+/// Name given to a device that came without one. It is part of the saved key, so it stays as is.
+const DEFAULT_NAME: &str = "Aparelho";
+
+/// Raw names that have a friendlier translated name. The raw names are saved keys: keep them.
+const NAMES: &[(&str, Text)] = &[
+    ("ENE DRAM", Text::new("RAM", "Memória RAM", "Memoria RAM")),
+    (
+        "Fita de exemplo",
+        Text::new("Sample strip", "Fita de exemplo", "Tira de ejemplo"),
+    ),
+    (
+        "Memória de exemplo",
+        Text::new("Sample memory", "Memória de exemplo", "Memoria de ejemplo"),
+    ),
+    (
+        "Placa-mãe de exemplo",
+        Text::new(
+            "Sample motherboard",
+            "Placa-mãe de exemplo",
+            "Placa base de ejemplo",
+        ),
+    ),
+];
+
+/// Gives keys and numbers to a freshly read list.
+///
+/// The name stays the device's own: whoever displays it uses `title`.
 pub fn finish_devices(devs: &mut [Device]) {
     let names: Vec<String> = devs.iter().map(|d| d.name.clone()).collect();
     for i in 0..devs.len() {
         let nth = names[..i].iter().filter(|n| **n == names[i]).count();
         let total = names.iter().filter(|n| **n == names[i]).count();
         devs[i].key = format!("{}#{}", names[i], nth);
-        let base = if names[i] == "ENE DRAM" {
-            "Memória RAM".to_string()
-        } else {
-            names[i].clone()
-        };
-        devs[i].name = if total > 1 {
-            format!("{base} {}", nth + 1)
-        } else {
-            base
-        };
+        devs[i].number = (total > 1).then_some(nth + 1);
     }
 }
 
-/// Lê os aparelhos que o OpenRGB já reconheceu neste PC, sem tocar no hardware.
+/// Reads the devices OpenRGB has already recognized on this PC, without touching the hardware.
 pub fn load_known_devices() -> Option<Vec<Device>> {
-    // No macOS o OpenRGB também guarda em ~/.config.
+    // On macOS OpenRGB also stores its configuration in `~/.config`.
     let home = std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config"));
     [config_dir(), home].into_iter().flatten().find_map(|base| {
         let text = std::fs::read_to_string(base.join("OpenRGB/Configuration.json")).ok()?;
@@ -137,9 +184,9 @@ pub fn parse_known_devices(text: &str) -> Option<Vec<Device>> {
     let v: serde_json::Value = serde_json::from_str(text).ok()?;
     let mut out: Vec<Device> = vec![];
     for c in v["controllers"].as_array()? {
-        let name = c["name"].as_str().unwrap_or("Aparelho").to_string();
+        let name = c["name"].as_str().unwrap_or(DEFAULT_NAME).to_string();
         let location = c["location"].as_str().unwrap_or("").to_string();
-        // O arquivo pode guardar o mesmo aparelho duas vezes (versão antiga e nova).
+        // The file may store the same device twice (old version and new).
         if out.iter().any(|d| d.name == name && d.location == location) {
             continue;
         }
@@ -170,7 +217,7 @@ pub fn parse_known_devices(text: &str) -> Option<Vec<Device>> {
                 })
                 .unwrap_or_default();
             zones.push(Zone {
-                name: z["name"].as_str().unwrap_or("Zona").to_string(),
+                name: z["name"].as_str().unwrap_or("").to_string(),
                 start,
                 count,
                 min: num("leds_min"),
@@ -182,6 +229,7 @@ pub fn parse_known_devices(text: &str) -> Option<Vec<Device>> {
         let dev = Device {
             key: String::new(),
             name,
+            number: None,
             kind: Kind::from_type(c["type"].as_i64().unwrap_or(-1)),
             location,
             zones,
@@ -195,11 +243,12 @@ pub fn parse_known_devices(text: &str) -> Option<Vec<Device>> {
     (!out.is_empty()).then_some(out)
 }
 
-/// Aparelhos de exemplo, para quando nada foi reconhecido ainda.
+/// Returns sample devices, for when nothing has been recognized yet.
 pub fn sample_devices() -> Vec<Device> {
     let line = |name: &str, kind, n: usize| Device {
         key: String::new(),
         name: name.into(),
+        number: None,
         kind,
         location: "exemplo".into(),
         zones: vec![Zone {
@@ -221,9 +270,9 @@ pub fn sample_devices() -> Vec<Device> {
     v
 }
 
-// ---------- posições dos LEDs ----------
+// ---------- LED positions ----------
 
-/// Retângulo de um LED dentro da zona, em "teclas" (1.0 = uma tecla).
+/// Rectangle of an LED inside its zone, in "keys" (1.0 = one key).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cell {
     pub x: f32,
@@ -242,18 +291,18 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [(Shape, &'static str); 4] = [
-        (Shape::Auto, "Automático"),
-        (Shape::Row, "Linha"),
-        (Shape::Column, "Coluna"),
-        (Shape::Ring, "Anel"),
+    pub const ALL: [(Shape, Text); 4] = [
+        (Shape::Auto, Text::new("Auto", "Automático", "Automático")),
+        (Shape::Row, Text::new("Line", "Linha", "Línea")),
+        (Shape::Column, Text::new("Column", "Coluna", "Columna")),
+        (Shape::Ring, Text::new("Ring", "Anel", "Anillo")),
     ];
 }
 
-/// Altura da fileira e suas teclas: nome, posição e largura.
+/// Height of the row and its keys: name, position and width.
 type KeyRow = (f32, &'static [(&'static str, f32, f32)]);
 
-/// Teclado físico: nome da tecla -> posição.
+/// Looks up a key of the physical keyboard by name and returns its position.
 fn key_cell(name: &str) -> Option<Cell> {
     const ROWS: &[KeyRow] = &[
         (
@@ -407,7 +456,7 @@ fn key_cell(name: &str) -> Option<Cell> {
     None
 }
 
-/// Texto curto mostrado em cima da tecla.
+/// Returns the short text shown on top of the key.
 pub fn key_label(name: &str) -> String {
     let n = name.strip_prefix("Key: ").unwrap_or(name);
     let n = n.strip_prefix("Number Pad ").unwrap_or(n);
@@ -416,9 +465,9 @@ pub fn key_label(name: &str) -> String {
         "Left Control" | "Right Control" => "Ctrl",
         "Left Shift" | "Right Shift" => "Shift",
         "Left Alt" | "Right Alt" => "Alt",
-        "Left Windows" | "Right Windows" => "Sup",
+        "Left Windows" | "Right Windows" => tr("Win", "Sup", "Win"),
         "Caps Lock" => "Caps",
-        "Backspace" => "Apagar",
+        "Backspace" => tr("Bksp", "Apagar", "Borrar"),
         "Enter (ISO)" => "Ent",
         "\\ (ISO)" | "\\ (ANSI)" => "\\",
         "Print Screen" => "Prt",
@@ -428,8 +477,8 @@ pub fn key_label(name: &str) -> String {
         "Page Up" => "PgUp",
         "Page Down" => "PgDn",
         "Insert" => "Ins",
-        "Delete" => "Del",
-        "Space" => "Espaço",
+        "Delete" => tr("Del", "Del", "Supr"),
+        "Space" => tr("Space", "Espaço", "Espacio"),
         "Left Arrow" => "←",
         "Right Arrow" => "→",
         "Up Arrow" => "↑",
@@ -439,7 +488,7 @@ pub fn key_label(name: &str) -> String {
     .to_string()
 }
 
-/// Posições de todos os LEDs da zona, e o tamanho total.
+/// Returns the position of every LED of the zone, plus the total size of the zone.
 pub fn zone_cells(dev: &Device, z: usize, shape: Shape) -> (Vec<Cell>, f32, f32) {
     let zone = &dev.zones[z];
     let n = zone.count;
@@ -483,7 +532,7 @@ pub fn zone_cells(dev: &Device, z: usize, shape: Shape) -> (Vec<Cell>, f32, f32)
                     }
                     Shape::Column => (0.0, f),
                     Shape::Row => (f, 0.0),
-                    // Memórias ficam em pé; fitas longas quebram em várias linhas.
+                    // RAM sticks stand upright; long strips wrap into several rows.
                     Shape::Auto if dev.kind == Kind::Ram => (0.0, f),
                     Shape::Auto => ((i % 24) as f32, (i / 24) as f32),
                 };
@@ -501,20 +550,20 @@ pub fn zone_cells(dev: &Device, z: usize, shape: Shape) -> (Vec<Cell>, f32, f32)
     (cells, w, h)
 }
 
-// ---------- configurações salvas ----------
+// ---------- saved settings ----------
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ZoneCfg {
-    /// Centro da zona no mapa.
+    /// Center of the zone on the map, as `x` and `y`.
     pub x: f32,
     pub y: f32,
-    /// Tamanho de uma tecla/LED no mapa.
+    /// Size of one key/LED on the map.
     pub scale: f32,
-    /// Rotação em graus.
+    /// Rotation in degrees.
     pub rot: f32,
     pub shape: Shape,
-    /// Quantos LEDs estão ligados no conector, quando isso é ajustável.
+    /// How many LEDs are connected to the connector, when this is adjustable.
     pub leds: Option<usize>,
 }
 
@@ -532,7 +581,9 @@ impl Default for ZoneCfg {
 }
 
 impl ZoneCfg {
-    /// Ponto da zona (em teclas) -> ponto do mapa.
+    /// Converts a point of the zone (in keys) to a point of the map.
+    ///
+    /// `w` and `h` are the total size of the zone, also in keys.
     pub fn to_map(&self, px: f32, py: f32, w: f32, h: f32) -> (f32, f32) {
         let (dx, dy) = ((px - w / 2.0) * self.scale, (py - h / 2.0) * self.scale);
         let (s, c) = self.rot.to_radians().sin_cos();
@@ -543,15 +594,15 @@ impl ZoneCfg {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeviceCfg {
-    /// Falso: o programa nunca envia nada para este aparelho.
+    /// False: the program never sends anything to this device.
     pub enabled: bool,
     pub brightness: f32,
-    /// Ajuste de branco: intensidade de vermelho, verde e azul.
+    /// White balance: intensity of red, green and blue.
     pub gain: [f32; 3],
-    /// Efeito só deste aparelho. Vazio: segue o efeito geral.
+    /// Effect of this device only. Empty: follows the general effect.
     pub own_effect: Option<EffectCfg>,
     pub zones: Vec<ZoneCfg>,
-    /// Cores fixas pintadas à mão, por LED.
+    /// Fixed colors painted by hand, per LED.
     pub paint: BTreeMap<usize, Rgb>,
 }
 
@@ -568,7 +619,7 @@ impl Default for DeviceCfg {
     }
 }
 
-/// O que uma cena guarda (tudo que muda as luzes).
+/// What a scene stores (everything that changes the lights).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Look {
@@ -592,11 +643,17 @@ pub struct Project {
     pub lights_on: bool,
     pub fps: u32,
     pub auto_connect: bool,
-    /// Ao abrir junto com o computador, não colocar a janela na frente.
+    /// When opened together with the computer, do not bring the window to the front.
     pub start_minimized: bool,
     pub restore_on_exit: bool,
-    /// Fechar a janela deixa o programa na bandeja, com as luzes funcionando.
+    /// Closing the window leaves the program in the tray, with the lights still working.
     pub close_to_tray: bool,
+    /// `None`: follow the system language.
+    #[serde(
+        deserialize_with = "crate::i18n::lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub language: Option<Lang>,
 }
 
 impl Default for Project {
@@ -612,11 +669,19 @@ impl Default for Project {
             start_minimized: true,
             restore_on_exit: true,
             close_to_tray: true,
+            language: None,
         }
     }
 }
 
-/// Pasta de configurações da pessoa, no lugar que cada sistema usa.
+/// The error shown when the system has no settings folder.
+pub const NO_CONFIG_DIR: Text = Text::new(
+    "settings folder not found",
+    "pasta de configuração não encontrada",
+    "no se encontró la carpeta de configuración",
+);
+
+/// Returns the user's settings folder, in the place each system uses.
 pub fn config_dir() -> Option<std::path::PathBuf> {
     let var = |n: &str| {
         std::env::var_os(n)
@@ -637,6 +702,8 @@ impl Project {
         Some(config_dir()?.join("nexrgb/projeto.json"))
     }
 
+    /// Reads the saved project. A missing or unreadable file gives the defaults; a corrupted one is
+    /// also copied to `projeto.json.danificado` first.
     pub fn load() -> Self {
         let Some(path) = Self::path() else {
             return Self::default();
@@ -647,27 +714,33 @@ impl Project {
         match serde_json::from_str(&text) {
             Ok(p) => p,
             Err(_) => {
-                // Arquivo estragado: guarda uma cópia em vez de perder as cenas.
+                // Corrupted file: keep a copy instead of losing the scenes.
                 let _ = std::fs::copy(&path, path.with_extension("json.danificado"));
                 Self::default()
             }
         }
     }
 
-    pub fn save(&self) -> Result<(), String> {
-        let path = Self::path().ok_or("pasta de configuração não encontrada")?;
-        let dir = path.parent().ok_or("pasta inválida")?;
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    /// Saves the project atomically, through a temporary file that is renamed over the real one.
+    pub fn save(&self) -> Result<(), Message> {
+        let path = Self::path().ok_or(NO_CONFIG_DIR)?;
+        let dir = path.parent().ok_or(Message::Text(Text::new(
+            "invalid folder",
+            "pasta inválida",
+            "carpeta no válida",
+        )))?;
+        std::fs::create_dir_all(dir)?;
         let tmp = path.with_extension("json.novo");
-        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+        let text =
+            serde_json::to_string_pretty(self).map_err(|e| Message::System(e.to_string()))?;
+        std::fs::write(&tmp, text)?;
+        Ok(std::fs::rename(&tmp, &path)?)
     }
 }
 
 impl Look {
-    /// Troca efeitos, brilho e pintura pelos da cena, sem mexer no que descreve o PC
-    /// (posições, quantidade de LEDs, ajuste de branco e quais aparelhos controlar).
+    /// Replaces effects, brightness and painting with those of the scene, leaving alone what
+    /// describes the PC (positions, number of LEDs, white balance and which devices to control).
     pub fn apply_scene(&mut self, scene: &Look) {
         self.effect = scene.effect.clone();
         for (key, cfg) in &mut self.devices {
@@ -678,6 +751,8 @@ impl Look {
         }
     }
 
+    /// Returns whether every device already has a configuration with at least as many zones as the
+    /// device itself, so that [`Self::ensure`] would have nothing to add.
     pub fn is_ready(&self, devs: &[Device]) -> bool {
         devs.iter().all(|d| {
             self.devices
@@ -686,7 +761,8 @@ impl Look {
         })
     }
 
-    /// Garante uma configuração para cada aparelho e zona, com posição inicial sem sobreposição.
+    /// Ensures there is a configuration for every device and zone, with a starting position that
+    /// does not overlap.
     pub fn ensure(&mut self, devs: &[Device]) {
         let (mut ram_x, mut strip_y, mut board_x) = (MAP_W - 54.0, 18.0, 70.0);
         for d in devs {
@@ -745,5 +821,134 @@ mod tests {
             .map(|d| d.name)
             .collect();
         assert_eq!(names, ["Fita"]);
+    }
+
+    /// The keys index the saved settings, so a language switch must not touch them.
+    #[test]
+    fn chaves_dos_aparelhos_nao_dependem_do_idioma() {
+        let keys = |l| {
+            crate::i18n::set(Some(l));
+            sample_devices()
+                .iter()
+                .map(|d| d.key.clone())
+                .collect::<Vec<_>>()
+        };
+        let en = keys(Lang::En);
+        assert_eq!(
+            en,
+            [
+                "Fita de exemplo#0",
+                "Memória de exemplo#0",
+                "Placa-mãe de exemplo#0"
+            ]
+        );
+        assert_eq!(keys(Lang::Pt), en);
+        assert_eq!(keys(Lang::Es), en);
+        crate::i18n::set(Some(Lang::En));
+    }
+
+    #[test]
+    fn nomes_mostrados_seguem_o_idioma_e_os_numeros_ficam() {
+        let dev = |name: &str, kind| Device {
+            key: String::new(),
+            name: name.into(),
+            number: None,
+            kind,
+            location: String::new(),
+            zones: vec![],
+            leds: vec![],
+        };
+        let mut devs = vec![
+            dev("ENE DRAM", Kind::Ram),
+            dev("ENE DRAM", Kind::Ram),
+            dev("Fita de exemplo", Kind::Strip),
+            dev("", Kind::Keyboard),
+            dev("Aparelho", Kind::Mouse),
+            dev("Corsair K70", Kind::Keyboard),
+        ];
+        finish_devices(&mut devs);
+        let keys: Vec<&str> = devs.iter().map(|d| d.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "ENE DRAM#0",
+                "ENE DRAM#1",
+                "Fita de exemplo#0",
+                "#0",
+                "Aparelho#0",
+                "Corsair K70#0"
+            ]
+        );
+        let titles = |l| {
+            crate::i18n::set(Some(l));
+            devs.iter().map(Device::title).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            titles(Lang::En),
+            [
+                "RAM 1",
+                "RAM 2",
+                "Sample strip",
+                "Keyboard",
+                "Mouse",
+                "Corsair K70"
+            ]
+        );
+        assert_eq!(
+            titles(Lang::Pt),
+            [
+                "Memória RAM 1",
+                "Memória RAM 2",
+                "Fita de exemplo",
+                "Teclado",
+                "Mouse",
+                "Corsair K70"
+            ]
+        );
+        assert_eq!(
+            titles(Lang::Es),
+            [
+                "Memoria RAM 1",
+                "Memoria RAM 2",
+                "Tira de ejemplo",
+                "Teclado",
+                "Ratón",
+                "Corsair K70"
+            ]
+        );
+        // The raw names, which feed the keys, never changed.
+        assert_eq!(devs[0].name, "ENE DRAM");
+        crate::i18n::set(Some(Lang::En));
+    }
+
+    #[test]
+    fn idioma_salvo_e_lido() {
+        let mut p = Project::default();
+        assert!(!serde_json::to_string(&p).unwrap().contains("language"));
+        p.language = Some(Lang::Es);
+        let text = serde_json::to_string_pretty(&p).unwrap();
+        assert!(text.contains("\"language\": \"es\""), "{text}");
+        assert_eq!(serde_json::from_str::<Project>(&text).unwrap(), p);
+    }
+
+    #[test]
+    fn idioma_desconhecido_nao_perde_as_cenas() {
+        let scene = r#""scenes": [{"name": "Filme", "look": {}}]"#;
+        let read = |extra: &str| -> Project {
+            serde_json::from_str(&format!("{{{scene}{extra}}}")).unwrap()
+        };
+        for (extra, want) in [
+            ("", None),
+            (r#", "language": null"#, None),
+            (r#", "language": "fr""#, None),
+            (r#", "language": 42"#, None),
+            (r#", "language": {"x": 1}"#, None),
+            (r#", "language": "pt""#, Some(Lang::Pt)),
+            (r#", "language": "en""#, Some(Lang::En)),
+        ] {
+            let p = read(extra);
+            assert_eq!(p.language, want, "{extra}");
+            assert_eq!(p.scenes.len(), 1, "{extra}: the scenes must survive");
+        }
     }
 }

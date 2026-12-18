@@ -9,6 +9,7 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sysinfo = { version = "0.40", default-features = false, features = ["system", "component"] }
+sys-locale = "0.3.2"
 
 [profile.release]
 strip = true

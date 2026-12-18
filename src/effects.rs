@@ -1,5 +1,6 @@
-//! Efeitos de luz: cada um calcula a cor de um ponto do mapa em um instante.
+//! Light effects: each one computes the color of a point of the map at a given instant.
 
+use crate::i18n::Text;
 use crate::model::{MAP_H, MAP_W, Rgb};
 use crate::sensors::Readings;
 use serde::{Deserialize, Serialize};
@@ -14,18 +15,25 @@ pub enum Group {
 }
 
 impl Group {
-    pub const ALL: [(Group, &'static str); 4] = [
-        (Group::Calm, "Suaves"),
-        (Group::Lively, "Animados"),
-        (Group::Nature, "Natureza"),
-        (Group::Reactive, "Reagem ao PC"),
+    pub const ALL: [(Group, Text); 4] = [
+        (Group::Calm, Text::new("Calm", "Suaves", "Suaves")),
+        (Group::Lively, Text::new("Lively", "Animados", "Animados")),
+        (Group::Nature, Text::new("Nature", "Natureza", "Naturaleza")),
+        (
+            Group::Reactive,
+            Text::new("Reactive", "Reagem ao PC", "Reaccionan al PC"),
+        ),
     ];
 }
 
+/// Static description of an effect.
+///
+/// `speed`, `size` and `angle` tell whether the effect has that control; `colors` is its default
+/// palette.
 pub struct Info {
     pub id: &'static str,
-    pub name: &'static str,
-    pub about: &'static str,
+    pub name: Text,
+    pub about: Text,
     pub group: Group,
     pub colors: &'static [Rgb],
     pub speed: bool,
@@ -35,8 +43,8 @@ pub struct Info {
 
 const fn fx(
     id: &'static str,
-    name: &'static str,
-    about: &'static str,
+    name: Text,
+    about: Text,
     group: Group,
     colors: &'static [Rgb],
     opts: (bool, bool, bool),
@@ -56,142 +64,207 @@ const fn fx(
 pub const EFFECTS: &[Info] = &[
     fx(
         "onda",
-        "Onda arco-íris",
-        "Todas as cores atravessam o PC",
+        Text::new("Rainbow wave", "Onda arco-íris", "Onda arcoíris"),
+        Text::new(
+            "Every color sweeps across your PC",
+            "Todas as cores atravessam o PC",
+            "Todos los colores recorren tu PC",
+        ),
         Group::Lively,
         &[],
         (true, true, true),
     ),
     fx(
         "solida",
-        "Cor única",
-        "Uma cor parada em tudo",
+        Text::new("Solid color", "Cor única", "Color único"),
+        Text::new(
+            "One steady color everywhere",
+            "Uma cor parada em tudo",
+            "Un color fijo en todo",
+        ),
         Group::Calm,
         &[[255, 120, 40]],
         (false, false, false),
     ),
     fx(
         "respirar",
-        "Respiração",
-        "A luz sobe e desce devagar",
+        Text::new("Breathing", "Respiração", "Respiración"),
+        Text::new(
+            "The light slowly rises and falls",
+            "A luz sobe e desce devagar",
+            "La luz sube y baja despacio",
+        ),
         Group::Calm,
         &[[60, 160, 255], [150, 70, 255]],
         (true, false, false),
     ),
     fx(
         "ciclo",
-        "Ciclo de cores",
-        "Tudo muda de cor junto",
+        Text::new("Color cycle", "Ciclo de cores", "Ciclo de colores"),
+        Text::new(
+            "Everything changes color together",
+            "Tudo muda de cor junto",
+            "Todo cambia de color a la vez",
+        ),
         Group::Calm,
         &[],
         (true, false, false),
     ),
     fx(
         "degrade",
-        "Degradê",
-        "Cores que deslizam uma na outra",
+        Text::new("Gradient", "Degradê", "Degradado"),
+        Text::new(
+            "Colors that slide into each other",
+            "Cores que deslizam uma na outra",
+            "Colores que se funden entre sí",
+        ),
         Group::Calm,
         &[[255, 60, 120], [255, 170, 50], [90, 60, 255]],
         (true, true, true),
     ),
     fx(
         "espiral",
-        "Espiral",
-        "Um redemoinho colorido",
+        Text::new("Spiral", "Espiral", "Espiral"),
+        Text::new(
+            "A colorful whirlpool",
+            "Um redemoinho colorido",
+            "Un remolino de colores",
+        ),
         Group::Lively,
         &[],
         (true, true, false),
     ),
     fx(
         "cometa",
-        "Cometas",
-        "Riscos de luz com cauda",
+        Text::new("Comets", "Cometas", "Cometas"),
+        Text::new(
+            "Streaks of light with tails",
+            "Riscos de luz com cauda",
+            "Destellos de luz con estela",
+        ),
         Group::Lively,
         &[[60, 220, 255], [255, 70, 180]],
         (true, true, true),
     ),
     fx(
         "ondas",
-        "Ondulação",
-        "Anéis que saem do centro",
+        Text::new("Ripples", "Ondulação", "Ondulación"),
+        Text::new(
+            "Rings spreading from the center",
+            "Anéis que saem do centro",
+            "Anillos que salen del centro",
+        ),
         Group::Lively,
         &[[20, 40, 140], [60, 240, 220]],
         (true, true, false),
     ),
     fx(
         "plasma",
-        "Plasma",
-        "Manchas que se misturam",
+        Text::new("Plasma", "Plasma", "Plasma"),
+        Text::new(
+            "Blobs of color that blend",
+            "Manchas que se misturam",
+            "Manchas que se mezclan",
+        ),
         Group::Lively,
         &[[255, 40, 100], [80, 40, 255], [30, 220, 220]],
         (true, true, false),
     ),
     fx(
         "fogo",
-        "Fogo",
-        "Chamas que sobem",
+        Text::new("Fire", "Fogo", "Fuego"),
+        Text::new("Flames rising up", "Chamas que sobem", "Llamas que suben"),
         Group::Nature,
         &[[120, 10, 0], [255, 80, 0], [255, 220, 90]],
         (true, true, false),
     ),
     fx(
         "aurora",
-        "Aurora",
-        "Cortinas de luz do norte",
+        Text::new("Aurora", "Aurora", "Aurora"),
+        Text::new(
+            "Curtains of northern light",
+            "Cortinas de luz do norte",
+            "Cortinas de luz del norte",
+        ),
         Group::Nature,
         &[[10, 30, 70], [30, 230, 140], [130, 70, 230]],
         (true, true, false),
     ),
     fx(
         "chuva",
-        "Chuva",
-        "Gotas caindo no escuro",
+        Text::new("Rain", "Chuva", "Lluvia"),
+        Text::new(
+            "Drops falling in the dark",
+            "Gotas caindo no escuro",
+            "Gotas cayendo en la oscuridad",
+        ),
         Group::Nature,
         &[[5, 12, 40], [110, 200, 255]],
         (true, true, false),
     ),
     fx(
         "estrelas",
-        "Estrelas",
-        "Pontos que piscam no céu",
+        Text::new("Stars", "Estrelas", "Estrellas"),
+        Text::new(
+            "Dots twinkling in the sky",
+            "Pontos que piscam no céu",
+            "Puntos que parpadean en el cielo",
+        ),
         Group::Nature,
         &[[8, 8, 35], [255, 240, 200]],
         (true, true, false),
     ),
     fx(
         "oceano",
-        "Oceano",
-        "Ondas do mar em movimento",
+        Text::new("Ocean", "Oceano", "Océano"),
+        Text::new(
+            "Sea waves on the move",
+            "Ondas do mar em movimento",
+            "Olas del mar en movimiento",
+        ),
         Group::Nature,
         &[[0, 20, 80], [0, 120, 200], [130, 240, 240]],
         (true, true, false),
     ),
     fx(
         "som",
-        "Batida do som",
-        "Segue a música que está tocando",
+        Text::new("Sound beat", "Batida do som", "Ritmo del sonido"),
+        Text::new(
+            "Follows the music that's playing",
+            "Segue a música que está tocando",
+            "Sigue la música que suena",
+        ),
         Group::Reactive,
         &[[30, 220, 120], [255, 220, 40], [255, 50, 70]],
         (false, false, false),
     ),
     fx(
         "temperatura",
-        "Temperatura",
-        "Fria é azul, quente é vermelha",
+        Text::new("Temperature", "Temperatura", "Temperatura"),
+        Text::new(
+            "Cool is blue, hot is red",
+            "Fria é azul, quente é vermelha",
+            "Fría es azul, caliente es roja",
+        ),
         Group::Reactive,
         &[[30, 120, 255], [60, 230, 120], [255, 50, 30]],
         (false, false, false),
     ),
     fx(
         "uso",
-        "Uso do processador",
-        "Uma barra que enche com o esforço",
+        Text::new("CPU usage", "Uso do processador", "Uso del procesador"),
+        Text::new(
+            "A bar that fills with the load",
+            "Uma barra que enche com o esforço",
+            "Una barra que crece con el uso",
+        ),
         Group::Reactive,
         &[[25, 25, 60], [60, 220, 160], [255, 90, 60]],
         (false, false, true),
     ),
 ];
 
+/// Returns the description of the effect `id`, or of the first effect when the id is unknown.
 pub fn info(id: &str) -> &'static Info {
     EFFECTS.iter().find(|e| e.id == id).unwrap_or(&EFFECTS[0])
 }
@@ -204,7 +277,7 @@ pub struct EffectCfg {
     pub speed: f32,
     pub size: f32,
     pub angle: f32,
-    /// Andamento da animação; avança no motor, não é salvo.
+    /// Progress of the animation; it advances in the engine and is not saved.
     #[serde(skip)]
     pub phase: f32,
 }
@@ -249,7 +322,7 @@ impl EffectCfg {
         c.map(|v| v as f32)
     }
 
-    /// Cor ao longo da paleta, `t` de 0 a 1.
+    /// Returns the color along the palette, with `t` from 0 to 1.
     fn ramp(&self, t: f32) -> [f32; 3] {
         let n = self.colors.len().max(self.info().colors.len()).max(1);
         let p = t.clamp(0.0, 1.0) * (n - 1) as f32;
@@ -257,7 +330,7 @@ impl EffectCfg {
         mix(self.color(i), self.color((i + 1).min(n - 1)), p - i as f32)
     }
 
-    /// Paleta circular: a última cor volta para a primeira.
+    /// Returns the color along a circular palette: the last color goes back to the first.
     fn ramp_loop(&self, t: f32) -> [f32; 3] {
         let n = self.colors.len().max(1);
         let p = t.rem_euclid(1.0) * n as f32;
@@ -265,13 +338,15 @@ impl EffectCfg {
         mix(self.color(i), self.color((i + 1) % n), smooth(p.fract()))
     }
 
-    /// Cor no ponto (x, y) do mapa.
+    /// Returns the color of the map point (`x`, `y`) at the current `phase`.
+    ///
+    /// `s` supplies the PC readings that the reactive effects follow.
     pub fn sample(&self, x: f32, y: f32, s: &Readings) -> Rgb {
         let t = self.phase;
         let size = self.size.clamp(0.2, 4.0);
         let (dx, dy) = (x - MAP_W / 2.0, y - MAP_H / 2.0);
         let (sn, cs) = self.angle.to_radians().sin_cos();
-        // Distância percorrida na direção escolhida, ~0..1 ao longo do mapa.
+        // Distance traveled in the chosen direction, about 0..1 across the map.
         let along = (dx * cs + dy * sn) / MAP_W + 0.5;
         let dist = dx.hypot(dy) / MAP_W;
         let c = match self.id.as_str() {
@@ -371,7 +446,7 @@ impl EffectCfg {
                 let on = mix(self.color(1), self.color(2), along);
                 mix(self.color(0), on, k)
             }
-            // "onda" e qualquer identificador desconhecido
+            // "onda" and any unknown identifier
             _ => hsv(along * 1.2 / size - t * 0.15, 1.0, 1.0),
         };
         c.map(|v| v.clamp(0.0, 255.0) as u8)
@@ -394,6 +469,9 @@ fn smooth(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Converts an HSV color to RGB components from 0 to 255.
+///
+/// `h` is a fraction of a full turn and wraps around; `s` and `v` go from 0 to 1.
 pub fn hsv(h: f32, s: f32, v: f32) -> [f32; 3] {
     let h = h.rem_euclid(1.0) * 6.0;
     let f = |n: f32| {
@@ -437,7 +515,7 @@ mod tests {
         );
     }
 
-    /// Todo efeito acende alguma coisa, e os animados mudam com o tempo.
+    /// Every effect lights something up, and the animated ones change over time.
     #[test]
     fn efeitos_vivos() {
         let s = Readings::demo(1.0);

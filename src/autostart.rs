@@ -1,10 +1,11 @@
-//! Abrir junto com o computador.
+//! Launching the program together with the computer.
 //!
-//! Linux: um arquivo na pasta de início automático. Windows: a lista "Run" da pessoa no
-//! registro. macOS: um LaunchAgent. O que está guardado no sistema é a verdade: se a pessoa
-//! desligar nas configurações do sistema, o programa mostra desligado. Só mexe na entrada do
-//! NexRGB, nunca na de outros programas.
+//! Linux: a file in the autostart folder. Windows: the user's `Run` list in the registry.
+//! macOS: a LaunchAgent. What is stored in the system is the source of truth: if the user turns
+//! it off in the system settings, the program shows it as off. It only touches NexRGB's own
+//! entry, never the entries of other programs.
 
+use crate::i18n::{Message, Text};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -13,16 +14,28 @@ pub use linux::{heal, is_on, rivals, set};
 #[cfg(not(target_os = "linux"))]
 pub use others::{heal, is_on, rivals, set};
 
-/// Argumento que marca uma abertura feita pelo sistema, não pela pessoa.
+/// Argument that marks a launch made by the system rather than by the user.
 pub const LOGIN_ARG: &str = "--inicio";
 
+/// The error for a program path that cannot be written into the entry.
+const BAD_PATH: Text = Text::new(
+    "the program's path has invalid characters",
+    "o caminho do programa tem caracteres inválidos",
+    "la ruta del programa tiene caracteres no válidos",
+);
+
+/// Returns the folder that holds the login entry, or `None` when the system has no
+/// configuration folder.
 pub fn dir() -> Option<PathBuf> {
     crate::model::config_dir().map(|d| d.join("autostart"))
 }
 
-/// O programa que está rodando agora.
-pub fn this_program() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+/// Returns the path of the program that is running now.
+///
+/// Inside an AppImage this is the path of the `.AppImage` file, not of the temporary mount. A
+/// program that was updated while it was running is reported at its original path.
+pub fn this_program() -> Result<PathBuf, Message> {
+    let exe = std::env::current_exe()?;
     if cfg!(target_os = "linux")
         && let Some(image) = appimage(
             &exe,
@@ -32,7 +45,7 @@ pub fn this_program() -> Result<PathBuf, String> {
     {
         return Ok(image);
     }
-    // O Linux marca assim um programa que foi atualizado enquanto estava aberto.
+    // Linux appends ` (deleted)` to the path of a program that was updated while it was open.
     if !exe.exists()
         && let Some(clean) = exe.to_str().and_then(|s| s.strip_suffix(" (deleted)"))
         && Path::new(clean).exists()
@@ -42,8 +55,12 @@ pub fn this_program() -> Result<PathBuf, String> {
     Ok(exe)
 }
 
-/// Um AppImage roda de uma pasta temporária, que some ao fechar: o que vale guardar é o arquivo dele.
-/// As variáveis podem ser de outro AppImage que abriu o NexRGB, por isso a conferência da pasta.
+/// Returns the AppImage file to remember instead of the running executable.
+///
+/// An AppImage runs from a temporary folder that disappears when it closes, so what is worth
+/// saving is the `.AppImage` file itself. The variables may belong to another AppImage that
+/// launched NexRGB, hence the check that `exe` is inside `dir`. Returns `None` when it is not,
+/// or when the image path is not absolute.
 fn appimage(exe: &Path, dir: Option<OsString>, image: Option<OsString>) -> Option<PathBuf> {
     let dir = dir.filter(|d| !d.is_empty())?;
     exe.starts_with(dir)
@@ -55,16 +72,18 @@ fn appimage(exe: &Path, dir: Option<OsString>, image: Option<OsString>) -> Optio
 #[cfg(target_os = "linux")]
 mod linux {
     use super::*;
+    use crate::i18n::tr;
 
     pub const FILE: &str = "nexrgb.desktop";
-    /// Guarda o caminho sem as regras de aspas da linha Exec, para conferir se ainda existe.
+    /// Key that stores the path without the quoting rules of the `Exec` line, to check later
+    /// that it still exists.
     const PATH_KEY: &str = "X-NexRGB-Programa=";
 
-    pub fn entry(exe: &Path) -> Result<String, String> {
+    pub fn entry(exe: &Path) -> Result<String, Message> {
         let path = exe
             .to_str()
             .filter(|p| !p.contains(['\n', '\r']))
-            .ok_or("o caminho do programa tem caracteres inválidos")?;
+            .ok_or(BAD_PATH)?;
         let mut quoted = String::new();
         for c in path.chars() {
             match c {
@@ -73,14 +92,16 @@ mod linux {
                 c => quoted.push(c),
             }
         }
-        // Duas camadas: as aspas do Exec e, por fora, as barras do próprio arquivo.
+        // Two layers: the quoting of `Exec` and, outside it, the backslashes of the file itself.
         let (quoted, plain) = (quoted.replace('\\', "\\\\"), path.replace('\\', "\\\\"));
         Ok(format!(
             "[Desktop Entry]\n\
              Type=Application\n\
              Version=1.0\n\
              Name=NexRGB\n\
-             Comment=Controle das luzes do PC\n\
+             Comment=Control your PC's lights\n\
+             Comment[pt]=Controle das luzes do PC\n\
+             Comment[es]=Control de las luces del PC\n\
              Exec=\"{quoted}\" {LOGIN_ARG}\n\
              Terminal=false\n\
              Categories=Utility;\n\
@@ -96,27 +117,33 @@ mod linux {
             .any(|l| l == "hidden=true" || l == "x-gnome-autostart-enabled=false")
     }
 
+    /// Whether the entry exists and the system has not disabled it (`Hidden=true` or
+    /// `X-GNOME-Autostart-enabled=false`).
     pub fn is_on(dir: &Path) -> bool {
         std::fs::read_to_string(dir.join(FILE)).is_ok_and(|t| active(&t))
     }
 
-    pub fn set(dir: &Path, exe: &Path, on: bool) -> Result<(), String> {
+    /// Turns the entry on, writing it through a temporary file, or off by removing it. A missing
+    /// file is not an error when turning it off.
+    pub fn set(dir: &Path, exe: &Path, on: bool) -> Result<(), Message> {
         let file = dir.join(FILE);
         if !on {
             return match std::fs::remove_file(&file) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
                 _ => Ok(()),
             };
         }
         let text = entry(exe)?;
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(dir)?;
         let tmp = dir.join(format!("{FILE}.novo"));
-        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &file).map_err(|e| e.to_string())
+        std::fs::write(&tmp, text)?;
+        Ok(std::fs::rename(&tmp, &file)?)
     }
 
-    /// Se o programa mudou de lugar e o caminho guardado não existe mais, aponta para este.
-    pub fn heal(dir: &Path, exe: &Path) -> Result<(), String> {
+    /// Points the entry at `exe` if the program moved and the saved path no longer exists.
+    ///
+    /// An entry the user has disabled is left alone.
+    pub fn heal(dir: &Path, exe: &Path) -> Result<(), Message> {
         let Ok(text) = std::fs::read_to_string(dir.join(FILE)) else {
             return Ok(());
         };
@@ -130,7 +157,8 @@ mod linux {
         Ok(())
     }
 
-    /// O programa (não a pasta dele) tem "rgb" no nome, como quase todos os de luzes?
+    /// Returns whether the program (not its folder) has "rgb" in its name, as almost all lighting
+    /// programs do.
     fn runs_rgb(exec: &str) -> bool {
         let base = |p: &str| p.rsplit('/').next().unwrap_or("").contains("rgb");
         match exec.strip_prefix('"').and_then(|e| e.split_once('"')) {
@@ -139,7 +167,8 @@ mod linux {
         }
     }
 
-    /// Outros programas de luzes que também abrem sozinhos e disputariam os aparelhos.
+    /// Lists other lighting programs that also start on their own and would compete for the
+    /// devices.
     pub fn rivals(dir: &Path) -> Vec<String> {
         let mut found: Vec<String> = vec![];
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -154,14 +183,14 @@ mod linux {
             };
             let key = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("");
             let exec = key("Exec=").to_lowercase();
-            // Como servidor, o OpenRGB aceita a conexão do NexRGB e não atrapalha.
+            // As a server, OpenRGB accepts NexRGB's connection and does not get in the way.
             if !runs_rgb(&exec) || exec.contains("openrgb") && exec.contains("--server") {
                 continue;
             }
             let name = Some(key("Name="))
                 .filter(|n| !n.is_empty())
                 .or(path.file_stem().and_then(|s| s.to_str()))
-                .unwrap_or("outro programa");
+                .unwrap_or_else(|| tr("Another program", "outro programa", "Otro programa"));
             if active(&text) && !found.iter().any(|f| f == name) {
                 found.push(name.into());
             }
@@ -176,33 +205,35 @@ mod others {
     use super::*;
     use auto_launch::{AutoLaunch, AutoLaunchBuilder, MacOSLaunchMode, WindowsEnableMode};
 
-    fn item(exe: &Path) -> Result<AutoLaunch, String> {
+    /// Wraps an error of the system's autostart list, whose text is not ours to translate.
+    fn system(e: auto_launch::Error) -> Message {
+        Message::System(e.to_string())
+    }
+
+    fn item(exe: &Path) -> Result<AutoLaunch, Message> {
         AutoLaunchBuilder::new()
             .set_app_name("NexRGB")
-            .set_app_path(
-                exe.to_str()
-                    .ok_or("o caminho do programa tem caracteres inválidos")?,
-            )
+            .set_app_path(exe.to_str().ok_or(BAD_PATH)?)
             .set_args(&[LOGIN_ARG])
             .set_macos_launch_mode(MacOSLaunchMode::LaunchAgent)
             .set_windows_enable_mode(WindowsEnableMode::CurrentUser)
             .build()
-            .map_err(|e| e.to_string())
+            .map_err(system)
     }
 
     pub fn is_on(_: &Path) -> bool {
         this_program()
-            .and_then(|exe| item(&exe)?.is_enabled().map_err(|e| e.to_string()))
+            .and_then(|exe| item(&exe)?.is_enabled().map_err(system))
             .unwrap_or(false)
     }
 
-    pub fn set(_: &Path, exe: &Path, on: bool) -> Result<(), String> {
+    pub fn set(_: &Path, exe: &Path, on: bool) -> Result<(), Message> {
         let item = item(exe)?;
-        if on { item.enable() } else { item.disable() }.map_err(|e| e.to_string())
+        if on { item.enable() } else { item.disable() }.map_err(system)
     }
 
-    /// Mantém o início apontando para a cópia em uso, se a pessoa o deixou ligado.
-    pub fn heal(dir: &Path, exe: &Path) -> Result<(), String> {
+    /// Keeps the login entry pointing at the copy in use, if the user left it on.
+    pub fn heal(dir: &Path, exe: &Path) -> Result<(), Message> {
         if is_on(dir) {
             set(dir, exe, true)
         } else {
@@ -210,13 +241,13 @@ mod others {
         }
     }
 
-    /// Aqui o aviso vem só na hora de conectar, quando o outro programa está aberto.
+    /// Always empty here: the warning only comes when connecting, once the other program is open.
     pub fn rivals(_: &Path) -> Vec<String> {
         vec![]
     }
 }
 
-/// Pasta vazia e só deste teste.
+/// Returns an empty folder that belongs to this test alone.
 #[cfg(test)]
 pub fn test_dir(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("nexrgb-teste-{}-{name}", std::process::id()));
@@ -225,7 +256,7 @@ pub fn test_dir(name: &str) -> PathBuf {
     d
 }
 
-/// Mexe no início automático de verdade, então só roda a pedido, em um Windows ou Mac de teste.
+/// Touches the real login entry, so it only runs on request, on a test Windows or Mac.
 #[cfg(all(test, not(target_os = "linux")))]
 #[test]
 #[ignore]
@@ -259,7 +290,7 @@ mod tests {
     #[test]
     fn liga_desliga_e_respeita_o_sistema() {
         let root = test_dir("liga");
-        let d = root.join("autostart"); // ainda não existe
+        let d = root.join("autostart"); // does not exist yet
         let exe = Path::new("/casa/Craft Anything/nexrgb");
         assert!(!is_on(&d));
         set(&d, exe, false).unwrap();
@@ -297,6 +328,25 @@ mod tests {
         assert_eq!(appimage(exe, None, None), None);
     }
 
+    /// The entry is the same whatever language the program is in: the file carries all three.
+    #[test]
+    fn entrada_tem_o_comentario_nos_tres_idiomas() {
+        use crate::i18n::{Lang, set};
+        let exe = Path::new("/a/nexrgb");
+        set(Some(Lang::Pt));
+        let pt = entry(exe).unwrap();
+        set(Some(Lang::En));
+        let en = entry(exe).unwrap();
+        assert_eq!(pt, en);
+        for line in [
+            "\nComment=Control your PC's lights\n",
+            "\nComment[pt]=Controle das luzes do PC\n",
+            "\nComment[es]=Control de las luces del PC\n",
+        ] {
+            assert!(en.contains(line), "{en}");
+        }
+    }
+
     #[test]
     fn caminho_com_simbolos() {
         let t = entry(Path::new(r#"/a b/c"d$e%f\g"#)).unwrap();
@@ -307,7 +357,7 @@ mod tests {
         assert!(entry(Path::new("/a\nExec=mal")).is_err());
     }
 
-    /// Grava a entrada de um programa, para conferir com as ferramentas do próprio sistema.
+    /// Writes a program's entry, to check it with the system's own tools.
     #[test]
     #[ignore]
     fn entrada_para_o_sistema() {
