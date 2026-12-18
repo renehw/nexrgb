@@ -46,7 +46,10 @@ fn main() -> eframe::Result {
         && let Some(dir) = single::dir()
     {
         match single::claim(&dir, login) {
-            Ok(single::Claim::Open { only: o, reconnect: r }) => (only, reconnect) = (Some(o), r),
+            Ok(single::Claim::Open {
+                only: o,
+                reconnect: r,
+            }) => (only, reconnect) = (Some(o), r),
             Ok(single::Claim::AlreadyOpen) => return Ok(()),
             Err(e) => {
                 eprintln!("não consegui abrir: {e}");
@@ -67,7 +70,14 @@ fn main() -> eframe::Result {
             }
         }
     }
-    let app = Rc::new(RefCell::new(ui::App::new(ui::Opening { shot, view, port, login, reconnect, only })));
+    let app = Rc::new(RefCell::new(ui::App::new(ui::Opening {
+        shot,
+        view,
+        port,
+        login,
+        reconnect,
+        only,
+    })));
     let window = || {
         let app = app.clone();
         let create = move |cc: &eframe::CreationContext| {
@@ -100,7 +110,10 @@ fn options(photo: bool) -> eframe::NativeOptions {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("NexRGB")
         .with_app_id("nexrgb")
-        .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../packaging/nexrgb.png")).expect("ícone válido"))
+        .with_icon(
+            eframe::icon_data::from_png_bytes(include_bytes!("../packaging/nexrgb.png"))
+                .expect("ícone válido"),
+        )
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([1000.0, 640.0]);
     if photo {
@@ -111,7 +124,10 @@ fn options(photo: bool) -> eframe::NativeOptions {
         }
     }
     #[allow(unused_mut)]
-    let mut options = eframe::NativeOptions { viewport, ..Default::default() };
+    let mut options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
     #[cfg(target_os = "macos")]
     if photo {
         use winit::platform::macos::EventLoopBuilderExtMacOS;

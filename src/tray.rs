@@ -88,7 +88,9 @@ const QUIT: &str = "Sair";
 
 /// O ícone em RGBA, com a largura e a altura.
 fn icon() -> (Vec<u8>, u32, u32) {
-    let img = image::load_from_memory(include_bytes!("../packaging/nexrgb-bandeja.png")).expect("ícone válido").into_rgba8();
+    let img = image::load_from_memory(include_bytes!("../packaging/nexrgb-bandeja.png"))
+        .expect("ícone válido")
+        .into_rgba8();
     let (w, h) = img.dimensions();
     (img.into_raw(), w, h)
 }
@@ -122,8 +124,15 @@ mod linux {
 
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
             let (mut data, w, h) = icon();
-            data.chunks_exact_mut(4).for_each(|p| p.rotate_right(1)); // RGBA -> ARGB
-            vec![ksni::Icon { width: w as i32, height: h as i32, data }]
+            data.as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .for_each(|p| p.rotate_right(1)); // RGBA -> ARGB
+            vec![ksni::Icon {
+                width: w as i32,
+                height: h as i32,
+                data,
+            }]
         }
 
         fn activate(&mut self, _: i32, _: i32) {
@@ -139,7 +148,11 @@ mod linux {
                 }
                 .into()
             };
-            vec![item(OPEN, Ask::Show), ksni::MenuItem::Separator, item(QUIT, Ask::Quit)]
+            vec![
+                item(OPEN, Ask::Show),
+                ksni::MenuItem::Separator,
+                item(QUIT, Ask::Quit),
+            ]
         }
 
         fn watcher_online(&self) {
@@ -160,10 +173,20 @@ mod linux {
     impl Tray {
         pub fn new(inbox: Inbox) -> Option<Self> {
             let ready = Arc::new(AtomicBool::new(true));
-            let item = Item { inbox, ready: ready.clone() };
+            let item = Item {
+                inbox,
+                ready: ready.clone(),
+            };
             // Ao ligar o computador, o programa pode abrir antes da bandeja.
-            let handle = item.assume_sni_available(true).spawn().map_err(|e| eprintln!("sem bandeja: {e}")).ok()?;
-            Some(Self { ready, _handle: handle })
+            let handle = item
+                .assume_sni_available(true)
+                .spawn()
+                .map_err(|e| eprintln!("sem bandeja: {e}"))
+                .ok()?;
+            Some(Self {
+                ready,
+                _handle: handle,
+            })
         }
 
         /// Existe uma bandeja mostrando o ícone agora? Sem ela, esconder a janela a deixaria perdida.
@@ -188,14 +211,18 @@ mod linux {
 mod others {
     use super::*;
     use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-    use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+    use tray_icon::{
+        Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
+    };
 
     pub struct Tray(#[allow(dead_code)] TrayIcon);
 
     impl Tray {
         /// Só uma vez, na thread da janela e com ela já aberta: exigência do macOS.
         pub fn new(inbox: Inbox) -> Option<Self> {
-            Self::build(inbox).map_err(|e| eprintln!("sem bandeja: {e}")).ok()
+            Self::build(inbox)
+                .map_err(|e| eprintln!("sem bandeja: {e}"))
+                .ok()
         }
 
         fn build(inbox: Inbox) -> Result<Self, Box<dyn std::error::Error>> {
@@ -217,7 +244,11 @@ mod others {
             TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
                 let up = |b, s| b == MouseButton::Left && s == MouseButtonState::Up;
                 if cfg!(windows)
-                    && let TrayIconEvent::Click { button, button_state, .. } = e
+                    && let TrayIconEvent::Click {
+                        button,
+                        button_state,
+                        ..
+                    } = e
                     && up(button, button_state)
                 {
                     inbox.post(Ask::Show);

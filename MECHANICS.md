@@ -1,50 +1,55 @@
-# Ficha técnica
+# Technical notes
 
-Como o NexRGB funciona por dentro e os valores escolhidos. Os mesmos números estão em `mechanics.json`.
+How NexRGB works inside, and the values we chose. The main numbers are also in `mechanics.json`.
 
-## Iniciar com o computador
+Names in quotes are shown as they appear in the program, whose interface is in Brazilian Portuguese.
 
-- A opção vem **desligada**: só a pessoa liga. Desligar apaga a entrada.
-- Linux: `nexrgb.desktop`, na pasta de início automático da pessoa, com o caminho entre aspas e o argumento
-  `--inicio`. Windows: lista "Run" da pessoa. macOS: LaunchAgent.
-- O estado mostrado vem do sistema, então desligar nas configurações do sistema vale aqui também.
-- Ligar a opção também marca "Conectar sozinho", senão o programa abriria sem acender nada.
-- Com `--inicio` o programa vai direto para a bandeja (pode ser desmarcado). Se não houver bandeja em 15 s,
-  ou se a opção da bandeja estiver desligada, a janela abre minimizada.
-- Se outro programa de luzes também abre junto com o computador, a tela avisa. Ele é reconhecido por ter
-  "rgb" no nome. O NexRGB não mexe no arquivo dele.
+## Starting with the computer
 
-## Segundo plano
+- The option is **off** by default: only the user turns it on. Turning it off deletes the entry.
+- Linux: `nexrgb.desktop`, in the user's autostart folder, with the path in quotes and the `--inicio`
+  argument. Windows: the user's "Run" list. macOS: a LaunchAgent.
+- The state shown comes from the system, so turning it off in the system settings also applies here.
+- Turning the option on also checks "Conectar sozinho" (connect automatically); otherwise the program would
+  open without lighting anything.
+- With `--inicio`, the program goes straight to the tray (this can be unchecked). If there is no tray within
+  15 s, or if the tray option is off, the window opens minimized.
+- If another lighting program also starts with the computer, the screen shows a warning. It is recognized by
+  having "rgb" in its name. NexRGB does not touch its file.
 
-- Fechar no X deixa o programa na bandeja (padrão, pode ser desligado). As luzes não dependem da janela:
-  rodam em uma parte separada do programa.
-- No Windows e no macOS a janela é escondida. No Linux ela fecha e outra é criada ao voltar, porque no
-  Wayland um programa não consegue esconder a própria janela.
-- Sem uma bandeja funcionando, fechar no X encerra o programa, para ele não ficar aberto e inalcançável.
-- Só uma cópia por vez. Abrir de novo com a primeira na bandeja faz a janela dela voltar; com a janela à
-  vista, a antiga devolve as luzes e fecha, e a nova assume. Uma abertura automática nunca toma o lugar.
+## Background
 
-## Sensores
+- Closing with the X leaves the program in the tray (the default; it can be turned off). The lights do not
+  depend on the window: they run in a separate part of the program.
+- On Windows and macOS the window is hidden. On Linux it closes and a new one is created when you return,
+  because on Wayland a program cannot hide its own window.
+- Without a working tray, closing with the X quits the program, so it is not left running and unreachable.
+- Only one copy runs at a time. Opening it again while the first is in the tray brings its window back; if the
+  window is visible, the old copy gives the lights back and closes, and the new one takes over. An automatic
+  start never takes over.
 
-Lidos por um pacote embutido (`sysinfo`), a cada 0,7 s, com suavização de 0,6 por leitura.
+## Sensors
 
-| Sistema | Uso do processador | Temperatura |
+Read by a bundled package (`sysinfo`) every 0.7 s, with a smoothing factor of 0.6 per processor usage reading.
+
+| System | Processor usage | Temperature |
 |---|---|---|
-| Linux | sim | sim (testado: k10temp) |
-| macOS | sim (não testado em um Mac) | sensores do chip (não testado em um Mac) |
-| Windows | sim (não visto em um Windows real) | só a zona térmica geral; costuma pedir administrador e falta em muitos PCs |
+| Linux | yes | yes (tested: k10temp) |
+| macOS | yes (not tested on a Mac) | chip sensors (not tested on a Mac) |
+| Windows | yes (not seen on a real Windows PC) | only the general thermal zone; it usually requires administrator rights and is missing on many PCs |
 
-O que foi testado: no Linux, tudo. A versão Windows rodou no Wine (telas, testes, início com o sistema,
-uma cópia por vez), mas o Wine não oferece o contador de uso do processador nem a temperatura, então
-essas leituras e o som não foram vistos em um Windows real. A versão macOS só foi compilada (chips Apple
-e Intel), nunca aberta. O som usa `cpal` nesses dois sistemas e `parec` no Linux.
+What was tested: on Linux, everything. The Windows version ran on Wine (screens, tests, starting with the
+system, one copy at a time), but Wine provides neither the processor usage counter nor the temperature, so
+those readings and the sound were not seen on a real Windows PC. The macOS version was built and opened on
+GitHub Macs (Apple and Intel chips), but the sensors, sound and lights were not checked on them. Sound uses
+`cpal` on these two systems and `parec` on Linux.
 
-As luzes dependem do OpenRGB nos três sistemas. Ele é procurado primeiro dentro do pacote do NexRGB, depois
-na pasta de programas (Windows e macOS) e no PATH.
+The lights depend on OpenRGB on all three systems. It is looked for first inside the NexRGB package, then in
+the programs folder (Windows and macOS) and in the PATH.
 
-Sem temperatura, o efeito usa `35 + 50 × uso` °C, o mesmo intervalo de 35 a 85 °C das suas cores.
+Without a temperature reading, the effect uses `35 + 50 × usage` °C, the same 35 to 85 °C range as its colors.
 
-## Valores escolhidos
+## Chosen values
 
-Escolhidos por nós: quadros por segundo (30, de 10 a 60), os 17 efeitos e suas fórmulas, o mapa de
-320 × 180, as 10 faixas de som de 55 a 8000 Hz e os tempos de espera.
+Chosen by us: frames per second (30, from 10 to 60), the 17 effects and their formulas, the 320 × 180 map, the
+10 sound bands from 55 to 8000 Hz and the waiting times.

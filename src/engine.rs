@@ -71,14 +71,21 @@ pub fn start(
 }
 
 /// Cores de todos os LEDs, já com o brilho de cada aparelho.
-pub fn render(look: &Look, devs: &[Device], phases: &HashMap<String, f32>, s: &Readings) -> Vec<Vec<Rgb>> {
+pub fn render(
+    look: &Look,
+    devs: &[Device],
+    phases: &HashMap<String, f32>,
+    s: &Readings,
+) -> Vec<Vec<Rgb>> {
     let phase = |k: &str| phases.get(k).copied().unwrap_or(0.0);
     let mut general = look.effect.clone();
     general.phase = phase("");
     devs.iter()
         .map(|d| {
             let mut out = vec![[0u8; 3]; d.leds.len()];
-            let Some(cfg) = look.devices.get(&d.key) else { return out };
+            let Some(cfg) = look.devices.get(&d.key) else {
+                return out;
+            };
             let own = cfg.own_effect.clone().map(|mut e| {
                 e.phase = phase(&d.key);
                 e
@@ -91,7 +98,11 @@ pub fn render(look: &Look, devs: &[Device], phases: &HashMap<String, f32>, s: &R
                     let led = zone.start + i;
                     if let Some(o) = out.get_mut(led) {
                         let (x, y) = zc.to_map(c.x + c.w / 2.0, c.y + c.h / 2.0, w, h);
-                        let base = cfg.paint.get(&led).copied().unwrap_or_else(|| fx.sample(x, y, s));
+                        let base = cfg
+                            .paint
+                            .get(&led)
+                            .copied()
+                            .unwrap_or_else(|| fx.sample(x, y, s));
                         *o = base.map(|v| (v as f32 * cfg.brightness) as u8);
                     }
                 }
@@ -152,7 +163,11 @@ impl Engine {
             let began = Instant::now();
             while let Ok(cmd) = rx.try_recv() {
                 match cmd {
-                    Cmd::Connect if self.live && self.client.is_none() && self.starting.is_none() => self.begin(),
+                    Cmd::Connect
+                        if self.live && self.client.is_none() && self.starting.is_none() =>
+                    {
+                        self.begin()
+                    }
                     Cmd::Connect => {}
                     Cmd::Disconnect => {
                         self.release();
@@ -182,7 +197,10 @@ impl Engine {
                 look.to_mut().ensure(&devices);
             }
             let audio = look.effect.needs_audio()
-                || look.devices.values().any(|d| d.own_effect.as_ref().is_some_and(|e| e.needs_audio()));
+                || look
+                    .devices
+                    .values()
+                    .any(|d| d.own_effect.as_ref().is_some_and(|e| e.needs_audio()));
             sensors.update(audio && self.live);
 
             let mut step = |k: &str, speed: f32| {
@@ -195,9 +213,17 @@ impl Engine {
                     step(&d.key, e.speed);
                 }
             }
-            let readings = if self.live { sensors.now.clone() } else { Readings::demo(phases[""]) };
+            let readings = if self.live {
+                sensors.now.clone()
+            } else {
+                Readings::demo(phases[""])
+            };
             let mut frame = render(&look, &devices, &phases, &readings);
-            let master = if project.lights_on { project.brightness } else { 0.0 };
+            let master = if project.lights_on {
+                project.brightness
+            } else {
+                0.0
+            };
             for c in frame.iter_mut().flatten() {
                 *c = c.map(|v| (v as f32 * master) as u8);
             }
@@ -226,19 +252,30 @@ impl Engine {
                 )));
             }
             let target = Duration::from_secs_f32(1.0 / project.fps.clamp(5, 60) as f32);
-            std::thread::sleep(target.saturating_sub(began.elapsed()).max(Duration::from_millis(2)));
+            std::thread::sleep(
+                target
+                    .saturating_sub(began.elapsed())
+                    .max(Duration::from_millis(2)),
+            );
         }
     }
 
     fn begin(&mut self) {
         let now = Instant::now();
-        self.starting = Some(Starting { since: now, next_try: now, count: 0, stable_since: now });
+        self.starting = Some(Starting {
+            since: now,
+            next_try: now,
+            count: 0,
+            stable_since: now,
+        });
         self.status(Status::Starting);
     }
 
     /// Um passo da conexão; nunca bloqueia por muito tempo.
     fn keep_starting(&mut self) -> Result<(), String> {
-        let Some(st) = &mut self.starting else { return Ok(()) };
+        let Some(st) = &mut self.starting else {
+            return Ok(());
+        };
         if Instant::now() < st.next_try {
             return Ok(());
         }
@@ -282,20 +319,26 @@ impl Engine {
             } else {
                 ""
             };
-            return Err(format!("O OpenRGB abriu, mas não encontrou nenhum aparelho com luz.{hint}"));
+            return Err(format!(
+                "O OpenRGB abriu, mas não encontrou nenhum aparelho com luz.{hint}"
+            ));
         }
         Ok(())
     }
 
     /// Relê a lista de aparelhos.
     fn refresh(&mut self) -> Result<(), String> {
-        let Some(client) = &mut self.client else { return Ok(()) };
+        let Some(client) = &mut self.client else {
+            return Ok(());
+        };
         let found = client.devices()?;
         self.checked = Instant::now();
         self.taken = vec![false; found.len()];
         self.sent = vec![(vec![], Instant::now()); found.len()];
         for f in &found {
-            self.original.entry(f.device.key.clone()).or_insert((f.mode.clone(), f.colors.clone()));
+            self.original
+                .entry(f.device.key.clone())
+                .or_insert((f.mode.clone(), f.colors.clone()));
         }
         let mut s = self.shared.lock();
         s.devices = Arc::new(found.into_iter().map(|f| f.device).collect());
@@ -307,7 +350,9 @@ impl Engine {
         if self.starting.is_some() {
             return Ok(());
         }
-        let Some(client) = &mut self.client else { return Ok(()) };
+        let Some(client) = &mut self.client else {
+            return Ok(());
+        };
         client.poll()?;
         if self.checked.elapsed() > Duration::from_secs(3) {
             self.checked = Instant::now();
@@ -317,8 +362,10 @@ impl Engine {
             return self.refresh();
         }
         for (i, d) in devs.iter().enumerate() {
-            let Some(cfg) = look.devices.get(&d.key) else { continue };
-            if d.leds.is_empty() && d.zones.iter().all(|z| !z.resizable()) {
+            let Some(cfg) = look.devices.get(&d.key) else {
+                continue;
+            };
+            if !d.has_lights() {
                 continue;
             }
             if !cfg.enabled {
@@ -331,10 +378,12 @@ impl Engine {
             for (z, zone) in d.zones.iter().enumerate() {
                 let want = cfg.zones.get(z).and_then(|c| c.leds);
                 let Some(n) = want else { continue };
-                let valid = zone.resizable() && n != zone.count && (zone.min..=zone.max).contains(&n);
+                let valid =
+                    zone.resizable() && n != zone.count && (zone.min..=zone.max).contains(&n);
                 if valid && self.resized.insert((d.key.clone(), z, n)) {
                     // Esquece os tamanhos antigos para poder voltar a eles depois.
-                    self.resized.retain(|r| r.0 != d.key || r.1 != z || r.2 == n);
+                    self.resized
+                        .retain(|r| r.0 != d.key || r.1 != z || r.2 == n);
                     client.resize_zone(i, z, n)?;
                     std::thread::sleep(Duration::from_millis(250));
                     return self.refresh();
@@ -385,7 +434,9 @@ impl Engine {
             // Pede para fechar com calma, para não cortar uma escrita no meio. No Windows não há
             // esse pedido para programas sem janela: só resta esperar a última escrita e encerrar.
             let patience = if cfg!(unix) {
-                let _ = Command::new("kill").args(["-TERM", &child.id().to_string()]).status();
+                let _ = Command::new("kill")
+                    .args(["-TERM", &child.id().to_string()])
+                    .status();
                 Duration::from_secs(3)
             } else {
                 Duration::from_millis(400)
@@ -418,9 +469,18 @@ fn give_back(
 /// Nomes, em minúsculas, dos programas abertos agora.
 fn running() -> Vec<String> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
-    let Ok(mut sys) = System::new() else { return vec![] };
-    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().without_tasks());
-    sys.processes().values().map(|p| p.name().to_string_lossy().to_lowercase()).collect()
+    let Ok(mut sys) = System::new() else {
+        return vec![];
+    };
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().without_tasks(),
+    );
+    sys.processes()
+        .values()
+        .map(|p| p.name().to_string_lossy().to_lowercase())
+        .collect()
 }
 
 /// Onde procurar o OpenRGB: dentro do pacote do NexRGB, instalado no sistema e, por fim, no PATH.
@@ -428,7 +488,9 @@ fn openrgb_places() -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = crate::bundle::openrgb().into_iter().collect();
     if cfg!(windows) {
         for var in ["ProgramFiles", "ProgramFiles(x86)"] {
-            v.extend(std::env::var_os(var).map(|p| Path::new(&p).join("OpenRGB").join("OpenRGB.exe")));
+            v.extend(
+                std::env::var_os(var).map(|p| Path::new(&p).join("OpenRGB").join("OpenRGB.exe")),
+            );
         }
     } else if cfg!(target_os = "macos") {
         v.push("/Applications/OpenRGB.app/Contents/MacOS/OpenRGB".into());
@@ -442,18 +504,33 @@ fn launch(port: u16) -> Result<Child, String> {
     let names = running();
     // Dois programas mexendo nas luzes ao mesmo tempo atrapalham um ao outro.
     if names.iter().any(|n| n == "openrgb" || n == "openrgb.exe") {
-        return Err("O OpenRGB já está aberto, mas sem aceitar conexões. Feche-o e clique em Conectar.".into());
+        return Err(
+            "O OpenRGB já está aberto, mas sem aceitar conexões. Feche-o e clique em Conectar."
+                .into(),
+        );
     }
-    if names.iter().any(|n| n.contains("rgb") && !n.starts_with("nexrgb")) {
+    if names
+        .iter()
+        .any(|n| n.contains("rgb") && !n.starts_with("nexrgb"))
+    {
         return Err("Outro programa de luzes está aberto. Feche-o e clique em Conectar.".into());
     }
     for place in openrgb_places() {
         let mut cmd = Command::new(&place);
-        cmd.args(["--server", "--server-host", "127.0.0.1", "--server-port", &port.to_string(), "--noautoconnect"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        crate::bundle::APPIMAGE_VARS.iter().for_each(|v| _ = cmd.env_remove(v));
+        cmd.args([
+            "--server",
+            "--server-host",
+            "127.0.0.1",
+            "--server-port",
+            &port.to_string(),
+            "--noautoconnect",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+        crate::bundle::APPIMAGE_VARS
+            .iter()
+            .for_each(|v| _ = cmd.env_remove(v));
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -484,7 +561,10 @@ mod tests {
     #[test]
     fn pintura_e_brilho_vencem_o_efeito() {
         let devs = sample_devices();
-        let mut look = Look { effect: EffectCfg::new("solida"), ..Default::default() };
+        let mut look = Look {
+            effect: EffectCfg::new("solida"),
+            ..Default::default()
+        };
         look.ensure(&devs);
         let cfg: &mut DeviceCfg = look.devices.get_mut(&devs[0].key).unwrap();
         cfg.paint.insert(2, [200, 100, 0]);
@@ -499,10 +579,24 @@ mod tests {
     #[test]
     #[ignore]
     fn motor_com_servidor_isolado() {
-        let port: u16 = std::env::var("NEXRGB_TESTE_PORTA").expect("defina NEXRGB_TESTE_PORTA").parse().unwrap();
+        let port: u16 = std::env::var("NEXRGB_TESTE_PORTA")
+            .expect("defina NEXRGB_TESTE_PORTA")
+            .parse()
+            .unwrap();
         assert_ne!(port, DEFAULT_PORT);
-        let look = Look { effect: EffectCfg::new("solida"), ..Default::default() };
-        let (h, tx, thread) = start(Project { look, ..Default::default() }, vec![], port, true);
+        let look = Look {
+            effect: EffectCfg::new("solida"),
+            ..Default::default()
+        };
+        let (h, tx, thread) = start(
+            Project {
+                look,
+                ..Default::default()
+            },
+            vec![],
+            port,
+            true,
+        );
         tx.send(Cmd::Connect).unwrap();
         let wait = |what: &str, ok: &mut dyn FnMut() -> bool| {
             let t = Instant::now();
@@ -515,7 +609,10 @@ mod tests {
         let mut other = Client::connect(port).unwrap();
         wait("todos na cor única", &mut || {
             let seen = other.devices().unwrap();
-            seen.len() >= 3 && seen.iter().all(|f| f.colors.iter().all(|c| *c == [255, 120, 40]))
+            seen.len() >= 3
+                && seen
+                    .iter()
+                    .all(|f| f.colors.iter().all(|c| *c == [255, 120, 40]))
         });
         // Um aparelho marcado para não ser controlado fica em paz.
         let devs = h.lock().devices.clone();
@@ -526,8 +623,13 @@ mod tests {
         h.lock().project = Arc::new(p);
         wait("só os outros azuis", &mut || {
             let seen = other.devices().unwrap();
-            assert!(seen[0].colors.iter().all(|c| *c != [0, 0, 250]), "o aparelho desmarcado mudou");
-            seen[1..].iter().all(|f| f.colors.iter().all(|c| *c == [0, 0, 250]))
+            assert!(
+                seen[0].colors.iter().all(|c| *c != [0, 0, 250]),
+                "o aparelho desmarcado mudou"
+            );
+            seen[1..]
+                .iter()
+                .all(|f| f.colors.iter().all(|c| *c == [0, 0, 250]))
         });
         tx.send(Cmd::Quit).unwrap();
         thread.join().unwrap();
@@ -541,8 +643,17 @@ mod tests {
         if std::env::var_os("NEXRGB_TESTE_CAIXA").is_none() {
             return;
         }
-        for d in ["/dev/hidraw0", "/dev/hidraw6", "/dev/i2c-0", "/dev/i2c-8", "/dev/bus/usb"] {
-            assert!(!std::path::Path::new(d).exists(), "{d} acessível: não é seguro testar");
+        for d in [
+            "/dev/hidraw0",
+            "/dev/hidraw6",
+            "/dev/i2c-0",
+            "/dev/i2c-8",
+            "/dev/bus/usb",
+        ] {
+            assert!(
+                !std::path::Path::new(d).exists(),
+                "{d} acessível: não é seguro testar"
+            );
         }
         let running = || super::running().iter().any(|n| n == "openrgb");
         assert!(!running());
@@ -551,10 +662,17 @@ mod tests {
         let t = Instant::now();
         while h.lock().status != Status::On {
             let s = h.lock().status.clone();
-            assert!(!matches!(s, Status::Failed(_)) && t.elapsed() < Duration::from_secs(50), "{s:?}");
+            assert!(
+                !matches!(s, Status::Failed(_)) && t.elapsed() < Duration::from_secs(50),
+                "{s:?}"
+            );
             std::thread::sleep(Duration::from_millis(100));
         }
-        println!("conectou em {:.1}s com {} aparelhos", t.elapsed().as_secs_f32(), h.lock().devices.len());
+        println!(
+            "conectou em {:.1}s com {} aparelhos",
+            t.elapsed().as_secs_f32(),
+            h.lock().devices.len()
+        );
         assert!(running());
         tx.send(Cmd::Quit).unwrap();
         thread.join().unwrap();

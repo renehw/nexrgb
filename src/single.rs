@@ -19,7 +19,10 @@ pub struct Only {
 
 pub enum Claim {
     /// Pode abrir. `reconnect`: a cópia anterior estava controlando as luzes.
-    Open { only: Only, reconnect: bool },
+    Open {
+        only: Only,
+        reconnect: bool,
+    },
     AlreadyOpen,
 }
 
@@ -57,7 +60,12 @@ pub fn dir() -> Option<PathBuf> {
 /// `login`: aberto pelo sistema; nesse caso nunca toma o lugar de quem já está aberto.
 pub fn claim(dir: &Path, login: bool) -> Result<Claim, String> {
     let err = |e: std::io::Error| e.to_string();
-    let lock = File::options().create(true).truncate(false).write(true).open(dir.join("nexrgb.lock")).map_err(err)?;
+    let lock = File::options()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("nexrgb.lock"))
+        .map_err(err)?;
     let began = Instant::now();
     let mut asked = false;
     loop {
@@ -86,12 +94,22 @@ pub fn claim(dir: &Path, login: bool) -> Result<Claim, String> {
     let reconnect = asked && std::fs::read(reply(dir)).is_ok_and(|r| r == b"1");
     let _ = std::fs::remove_file(reply(dir));
     let _ = std::fs::remove_file(request(dir));
-    Ok(Claim::Open { only: Only { dir: dir.into(), _lock: lock }, reconnect })
+    Ok(Claim::Open {
+        only: Only {
+            dir: dir.into(),
+            _lock: lock,
+        },
+        reconnect,
+    })
 }
 
 impl Only {
     /// Espera outra cópia ser aberta. `answer` decide na hora; `act` cumpre o que foi respondido.
-    pub fn listen(self, answer: impl Fn() -> Reply + Send + 'static, act: impl Fn(Reply) + Send + 'static) {
+    pub fn listen(
+        self,
+        answer: impl Fn() -> Reply + Send + 'static,
+        act: impl Fn(Reply) + Send + 'static,
+    ) {
         std::thread::spawn(move || {
             // `self` fica vivo aqui: a trava só cai quando o programa termina.
             loop {
@@ -123,9 +141,14 @@ mod tests {
     fn a_segunda_copia_pede_a_vez() {
         let d = crate::autostart::test_dir("unica");
         std::fs::write(reply(&d), "1").unwrap(); // resto antigo
-        let Claim::Open { only, reconnect } = claim(&d, true).unwrap() else { panic!("ninguém estava aberto") };
+        let Claim::Open { only, reconnect } = claim(&d, true).unwrap() else {
+            panic!("ninguém estava aberto")
+        };
         assert!(!reconnect);
-        assert!(matches!(claim(&d, true).unwrap(), Claim::AlreadyOpen), "o início do sistema não toma a vez");
+        assert!(
+            matches!(claim(&d, true).unwrap(), Claim::AlreadyOpen),
+            "o início do sistema não toma a vez"
+        );
         assert!(!request(&d).exists(), "nem pede");
         // A primeira responde e só depois solta a trava, como ao fechar o programa.
         let first = std::thread::spawn(move || {
@@ -134,12 +157,20 @@ mod tests {
             std::thread::sleep(Duration::from_millis(400));
             drop(only);
         });
-        assert!(matches!(claim(&d, false).unwrap(), Claim::AlreadyOpen), "a que estava na bandeja mostra a janela");
+        assert!(
+            matches!(claim(&d, false).unwrap(), Claim::AlreadyOpen),
+            "a que estava na bandeja mostra a janela"
+        );
         assert!(!reply(&d).exists());
         let t = Instant::now();
-        let Claim::Open { reconnect, .. } = claim(&d, false).unwrap() else { panic!("devia assumir") };
+        let Claim::Open { reconnect, .. } = claim(&d, false).unwrap() else {
+            panic!("devia assumir")
+        };
         assert!(reconnect, "continua controlando as luzes");
-        assert!(t.elapsed() >= Duration::from_millis(400), "esperou a primeira sair");
+        assert!(
+            t.elapsed() >= Duration::from_millis(400),
+            "esperou a primeira sair"
+        );
         first.join().unwrap();
         std::fs::remove_dir_all(d).unwrap();
     }

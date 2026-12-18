@@ -1,165 +1,171 @@
 # NexRGB
 
-Programa para controlar os LEDs do PC: placa-mãe, memórias, teclado, fitas e ventoinhas.
-Feito em Rust, sem conta, sem internet e sem coleta de dados.
+A program to control the LEDs in your PC: motherboard, memory, keyboard, strips and fans.
+Written in Rust, with no account, no internet connection and no data collection.
 
-## O que ele faz
+The program's interface is in Brazilian Portuguese. This document quotes button and screen names as they
+appear on screen, with the English meaning next to them.
 
-- **Mapa:** posicione cada aparelho onde ele fica de verdade, e o efeito atravessa todos juntos.
-- **Efeitos:** 17 efeitos, todos liberados. Alguns reagem ao som, ao uso e à temperatura do processador.
-- **Aparelhos:** brilho, efeito, cor e número de LEDs de cada um.
-- **Pintar LEDs:** uma cor fixa para cada LED ou tecla.
-- **Cenas:** guarde um visual e volte a ele com um clique.
-- **Segundo plano:** ao fechar no X, continua na bandeja do sistema, com as luzes acesas. Dá para desligar em
-  Ajustes; para encerrar de vez, use Sair no menu do ícone.
-- **Ajustes:** abrir junto com o computador, conectar sozinho, quadros por segundo e sensores.
+## What it does
 
-## Instalar
+- **Mapa (Map):** place each device where it really sits, and the effect flows across all of them together.
+- **Efeitos (Effects):** 17 effects, all unlocked. Some react to sound, processor usage and processor temperature.
+- **Aparelhos (Devices):** brightness, effect, color and number of LEDs for each one.
+- **Pintar LEDs (Paint LEDs):** a fixed color for each LED or key.
+- **Cenas (Scenes):** save a look and return to it with one click.
+- **Background:** when closed with the X, it stays in the system tray with the lights on. You can turn this off in
+  Ajustes (Settings); to quit for good, use Sair (Quit) in the icon's menu.
+- **Ajustes (Settings):** start with the computer, connect automatically, frames per second and sensors.
 
-O NexRGB usa o [OpenRGB](https://openrgb.org) para falar com as luzes. **Ele já vem dentro dos três
-pacotes**: não há nada a instalar à parte.
+## Install
 
-| Sistema | Arquivo | Precisa de |
+NexRGB uses [OpenRGB](https://openrgb.org) to talk to the lights. **It is already included in all three
+packages**: there is nothing to install separately.
+
+| System | File | Requires |
 |---|---|---|
-| Linux | `NexRGB-<versão>-linux-x86_64.AppImage` | Ubuntu 24.04, Debian 13, Fedora 40 ou mais novos (glibc 2.39) |
-| Windows | `NexRGB-<versão>-windows-x64.exe` (instalador) | Windows 10 (1809) ou mais novo, 64 bits |
-| macOS | `NexRGB-<versão>-macos-arm64.dmg` (chips Apple) ou `-intel.dmg` | macOS 15 ou mais novo |
+| Linux | `NexRGB-<version>-linux-x86_64.AppImage` | Ubuntu 24.04, Debian 13, Fedora 40 or newer (glibc 2.39) |
+| Windows | `NexRGB-<version>-windows-x64.exe` (installer) | Windows 10 (1809) or newer, 64-bit |
+| macOS | `NexRGB-<version>-macos-arm64.dmg` (Apple chips) or `-intel.dmg` | macOS 15 or newer |
 
-Antes de abrir, **feche outros programas de luzes** e desligue o início automático
-deles. Dois programas ao mesmo tempo disputam os LEDs. Depois, clique em **Conectar às luzes**.
+Before opening it, **close other lighting programs** and turn off their automatic startup. Two programs
+running at once fight over the LEDs. Then click **Conectar às luzes** (Connect to the lights).
 
 ### Linux
 
-1. Torne o arquivo executável (Propriedades > Permissões, ou `chmod +x NexRGB-*.AppImage`) e abra-o.
-2. Se aparecer **Liberar acesso**, clique e digite a senha de administrador. É uma vez só: instala as
-   regras do OpenRGB em `/etc/udev/rules.d/60-openrgb.rules` e carrega o módulo `i2c-dev`, usado pelas
-   memórias. Se algum aparelho ainda faltar, reinicie o computador.
+1. Make the file executable (Properties > Permissions, or `chmod +x NexRGB-*.AppImage`) and open it.
+2. If **Liberar acesso** (Allow access) appears, click it and enter the administrator password. This happens
+   only once: it installs the OpenRGB rules in `/etc/udev/rules.d/60-openrgb.rules` and loads the `i2c-dev`
+   module, used by memory sticks. If a device is still missing, restart the computer.
 
 ### Windows
 
-- O instalador não tem assinatura digital. Se o SmartScreen avisar, clique em "Mais informações" e em
-  "Executar assim mesmo".
-- **Memórias RAM e algumas placas-mãe** só aparecem com o [PawnIO](https://pawnio.eu) instalado e o NexRGB
-  aberto como administrador. Teclados, mouses, fitas e controladoras USB não precisam disso.
+- The installer is not digitally signed. If SmartScreen warns you, click "More info" and then "Run anyway".
+- **RAM and some motherboards** only show up with [PawnIO](https://pawnio.eu) installed and NexRGB opened as
+  administrator. Keyboards, mice, strips and USB controllers do not need this.
 
 ### macOS
 
-O programa não é assinado com uma conta da Apple, então o macOS bloqueia a primeira abertura. Arraste o
-NexRGB para Aplicativos, tente abrir e depois vá em Ajustes do Sistema > Privacidade e Segurança > "Abrir
-Mesmo Assim". Se ele abrir mas não conectar, rode isto no Terminal:
+The program is not signed with an Apple account, so macOS blocks it the first time. Drag NexRGB to
+Applications, try to open it, then go to System Settings > Privacy & Security > "Open Anyway". If it opens
+but does not connect, run this in Terminal:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/NexRGB.app
 ```
 
-## Situação em cada sistema
+## Status on each system
 
 | | Linux | Windows | macOS |
 |---|---|---|---|
-| Pacote | testado no CachyOS (KDE, Wayland) e em uma caixa com Ubuntu 24.04 | instala e abre em uma máquina do GitHub (Windows Server 2025) | gerado e aberto em Macs do GitHub (chip Apple e Intel); instalar pelo .dmg não foi testado |
-| OpenRGB embutido | testado com LEDs reais | abre; conexão com LEDs não testada | não confirmado |
-| Uso do processador | testado | não confirmado em um Windows real | não confirmado |
-| Bandeja do sistema | testado | não confirmado | não confirmado |
-| Temperatura | testado | falta em muitos PCs; às vezes exige abrir como administrador | não confirmado |
-| Efeitos de som | usa o comando `parec` | não confirmado | não confirmado |
+| Package | tested on CachyOS (KDE, Wayland) and in an Ubuntu 24.04 container | installs and opens on a GitHub machine (Windows Server 2025) | built and opened on GitHub Macs (Apple chip and Intel); installing from the .dmg was not tested |
+| Bundled OpenRGB | tested with real LEDs | opens; connecting to LEDs was not tested | not confirmed |
+| Processor usage | tested | not confirmed on a real Windows PC | not confirmed |
+| System tray | tested | not confirmed | not confirmed |
+| Temperature | tested | missing on many PCs; sometimes requires running as administrator | not confirmed |
+| Sound effects | uses the `parec` command | not confirmed | not confirmed |
 
-O envio de cores foi confirmado em LEDs reais só no Linux. Sem leitura de temperatura, o efeito
-Temperatura acompanha o uso do processador.
+Sending colors to real LEDs was confirmed only on Linux. Without a temperature reading, the Temperatura
+(Temperature) effect follows processor usage.
 
-## Gerar os pacotes
+## Building the packages
 
-### Os três de uma vez, no GitHub
+### All three at once, on GitHub
 
-O arquivo `.github/workflows/pacotes.yml` gera tudo em máquinas do GitHub, sem precisar de um Mac ou de um
-Windows. O repositório deve ter **esta pasta** (a do `Cargo.toml`) como raiz.
+The file `.github/workflows/pacotes.yml` builds everything on GitHub machines, with no need for a Mac or a
+Windows PC. The repository must have **this folder** (the one with `Cargo.toml`) as its root.
 
-- **Para testar:** aba Actions > Pacotes > Run workflow. Os arquivos ficam no fim da página da execução.
-- **Para lançar:** ajuste `version` no `Cargo.toml` e rode `cargo build`, para atualizar o `Cargo.lock`.
-  Envie os dois e depois a tag com o mesmo número (`git tag v0.1.0 && git push origin v0.1.0`). Isso cria
-  um rascunho de lançamento com os quatro pacotes e o código-fonte do OpenRGB, que só fica público quando você o publicar.
+- **To test:** Actions tab > Pacotes > Run workflow. The files are at the bottom of the run's page.
+- **To release:** set `version` in `Cargo.toml` and run `cargo build` to update `Cargo.lock`. Push both, then
+  push the tag with the same number (`git tag v0.1.0 && git push origin v0.1.0`). This creates a draft release
+  with the four packages and the OpenRGB source code, which only becomes public when you publish it.
 
-### Um de cada vez, no seu computador
+### One at a time, on your computer
 
-Cada pacote é feito no próprio sistema e sai em `dist/`:
+Each package is built on its own system and goes to `dist/`:
 
-| Sistema | Comando | Precisa de |
+| System | Command | Requires |
 |---|---|---|
-| Linux | `packaging/linux/appimage.sh` | só o Docker |
-| Windows | `powershell -ExecutionPolicy Bypass -File packaging\windows\instalador.ps1` | Rust, Ferramentas de Build do Visual Studio (C++) e [Inno Setup 6](https://jrsoftware.org/isdl.php) |
-| macOS | `packaging/macos/dmg.sh` | Rust e `xcode-select --install` |
+| Linux | `packaging/linux/appimage.sh` | only Docker |
+| Windows | `powershell -ExecutionPolicy Bypass -File packaging\windows\instalador.ps1` | Rust, Visual Studio Build Tools (C++) and [Inno Setup 6](https://jrsoftware.org/isdl.php) |
+| macOS | `packaging/macos/dmg.sh` | Rust and `xcode-select --install` |
 
-`packaging/linux/testar.sh` testa o AppImage em uma caixa isolada, com aparelhos simulados.
+`packaging/linux/testar.sh` tests the AppImage in an isolated container, with simulated devices.
 
-Para trocar a versão do OpenRGB, mude o endereço, a tag, o commit e os códigos SHA-256 em `packaging/versoes.env` e a
-versão citada em `packaging/licencas/LEIA-ME.txt`. A licença dele (GPL) exige indicar o código-fonte exato.
+To change the OpenRGB version, update the address, tag, commit and SHA-256 hashes in `packaging/versoes.env`
+and the version mentioned in `packaging/licencas/README.txt`. Its license (GPL) requires pointing to the exact
+source code.
 
-## Como compilar só o programa
+## Building only the program
 
-Serve para desenvolver. Assim o OpenRGB **não** vem junto: instale-o pelo sistema ou por
+This is meant for development. OpenRGB is **not** included this way: install it through your system or from
 [openrgb.org](https://openrgb.org).
 
-Você precisa do **Rust 1.96 ou mais novo** ([rustup.rs](https://rustup.rs)) e de internet na primeira vez,
-para baixar os pacotes. O leitor de sensores vem junto: não há nada a instalar à parte para ele.
+You need **Rust 1.96 or newer** ([rustup.rs](https://rustup.rs)) and an internet connection the first time, to
+download the dependencies. The sensor reader is included: there is nothing to install separately for it.
 
-| Sistema | Instale também |
+| System | Also install |
 |---|---|
-| Linux | um compilador C (`gcc` ou `clang`); para os efeitos de som, o `parec` (pacote `libpulse` ou `pulseaudio-utils`) |
-| Windows | "Desenvolvimento para desktop com C++", das Ferramentas de Build do Visual Studio |
-| macOS | as ferramentas de linha de comando: `xcode-select --install` |
+| Linux | a C compiler (`gcc` or `clang`); for the sound effects, `parec` (package `libpulse` or `pulseaudio-utils`) |
+| Windows | "Desktop development with C++", from the Visual Studio Build Tools |
+| macOS | the command line tools: `xcode-select --install` |
 
-Abra um terminal nesta pasta, a que contém o `Cargo.toml`, e rode:
+Open a terminal in this folder, the one containing `Cargo.toml`, and run:
 
 ```sh
 cargo build --release
 ```
 
-O programa pronto fica em:
+The finished program is at:
 
-- Linux e macOS: `target/release/nexrgb`
+- Linux and macOS: `target/release/nexrgb`
 - Windows: `target\release\nexrgb.exe`
 
-Para compilar e abrir de uma vez:
+To build and open it in one step:
 
 ```sh
 cargo run --release
 ```
 
-## Testes
+## Tests
 
 ```sh
 cargo test
 ```
 
-Alguns testes aparecem como ignorados de propósito: eles exigem um OpenRGB isolado ou mexem no início
-automático do sistema. Não os rode no seu PC do dia a dia.
+Some tests show up as ignored on purpose: they require an isolated OpenRGB or change the system's automatic
+startup. Do not run them on your everyday PC.
 
-## Opções de abertura
+## Command-line options
 
-| Opção | Para que serve |
+| Option | Purpose |
 |---|---|
-| `--tela <nome>` | abre em `mapa`, `efeitos`, `aparelhos`, `pintar`, `cenas` ou `ajustes` |
-| `--porta <número>` | usa um OpenRGB que já está escutando em outra porta (o normal é 6742) |
-| `--screenshot <arquivo.png>` | salva uma foto da janela e fecha, sem mexer nas luzes; os números dos sensores são de exemplo |
-| `--inicio` | usada pelo sistema ao ligar o computador |
+| `--tela <name>` | opens on a given screen: `mapa` (map), `efeitos` (effects), `aparelhos` (devices), `pintar` (paint), `cenas` (scenes) or `ajustes` (settings) |
+| `--porta <number>` | uses an OpenRGB already listening on another port (the default is 6742) |
+| `--screenshot <file.png>` | saves a picture of the window and closes, without touching the lights; the sensor numbers are examples |
+| `--inicio` | used by the system when the computer starts |
 
-## Onde ficam seus ajustes
+## Where your settings are stored
 
 - Linux: `~/.config/nexrgb/projeto.json`
 - Windows: `%APPDATA%\nexrgb\projeto.json`
 - macOS: `~/Library/Application Support/nexrgb/projeto.json`
 
-Para levar suas cenas e ajustes para outra instalação, copie esse arquivo com o NexRGB fechado.
+To take your scenes and settings to another installation, copy this file while NexRGB is closed.
 
-## Problemas comuns
+## Common problems
 
-- **"Outro programa de luzes está aberto":** feche o outro programa e clique em Conectar.
-- **"O OpenRGB já está aberto, mas sem aceitar conexões":** feche o OpenRGB; o NexRGB o abre do jeito certo.
-- **Parte da fita ou ventoinha fica apagada:** em Aparelhos, aumente "LEDs ligados".
-- **Não abre mais junto com o computador:** se você moveu ou apagou o programa, abra-o uma vez no lugar
-  novo. Se não bastar, desmarque e marque a opção em Ajustes.
-- **As luzes param ao fechar a janela:** marque em Ajustes "Ao fechar a janela no X, continuar na bandeja do
-  sistema". No GNOME, a bandeja só existe com a extensão AppIndicator; sem ela, fechar encerra o programa.
-- **Fechei a janela e o programa sumiu:** ele está na bandeja, perto do relógio. No Windows 11, talvez dentro
-  da setinha "^". Abrir o NexRGB de novo também traz a janela de volta.
+- **"Outro programa de luzes está aberto" (another lighting program is open):** close the other program and
+  click Conectar às luzes.
+- **"O OpenRGB já está aberto, mas sem aceitar conexões" (OpenRGB is already open but not accepting
+  connections):** close OpenRGB; NexRGB opens it the right way.
+- **Part of a strip or fan stays dark:** in Aparelhos, increase "LEDs ligados" (connected LEDs).
+- **It no longer starts with the computer:** if you moved or deleted the program, open it once from its new
+  location. If that is not enough, uncheck and check the option again in Ajustes.
+- **The lights stop when the window closes:** in Ajustes, check "Ao fechar a janela no X, continuar na bandeja
+  do sistema" (keep running in the system tray when the window is closed). On GNOME, the tray only exists with
+  the AppIndicator extension; without it, closing the window quits the program.
+- **I closed the window and the program disappeared:** it is in the tray, near the clock. On Windows 11, it may
+  be behind the "^" arrow. Opening NexRGB again also brings the window back.
 
-As regras de funcionamento e os valores escolhidos estão em `MECHANICS.md`.
+The operating rules and chosen values are in `MECHANICS.md`.

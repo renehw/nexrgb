@@ -41,27 +41,155 @@ const fn fx(
     colors: &'static [Rgb],
     opts: (bool, bool, bool),
 ) -> Info {
-    Info { id, name, about, group, colors, speed: opts.0, size: opts.1, angle: opts.2 }
+    Info {
+        id,
+        name,
+        about,
+        group,
+        colors,
+        speed: opts.0,
+        size: opts.1,
+        angle: opts.2,
+    }
 }
 
 pub const EFFECTS: &[Info] = &[
-    fx("onda", "Onda arco-íris", "Todas as cores atravessam o PC", Group::Lively, &[], (true, true, true)),
-    fx("solida", "Cor única", "Uma cor parada em tudo", Group::Calm, &[[255, 120, 40]], (false, false, false)),
-    fx("respirar", "Respiração", "A luz sobe e desce devagar", Group::Calm, &[[60, 160, 255], [150, 70, 255]], (true, false, false)),
-    fx("ciclo", "Ciclo de cores", "Tudo muda de cor junto", Group::Calm, &[], (true, false, false)),
-    fx("degrade", "Degradê", "Cores que deslizam uma na outra", Group::Calm, &[[255, 60, 120], [255, 170, 50], [90, 60, 255]], (true, true, true)),
-    fx("espiral", "Espiral", "Um redemoinho colorido", Group::Lively, &[], (true, true, false)),
-    fx("cometa", "Cometas", "Riscos de luz com cauda", Group::Lively, &[[60, 220, 255], [255, 70, 180]], (true, true, true)),
-    fx("ondas", "Ondulação", "Anéis que saem do centro", Group::Lively, &[[20, 40, 140], [60, 240, 220]], (true, true, false)),
-    fx("plasma", "Plasma", "Manchas que se misturam", Group::Lively, &[[255, 40, 100], [80, 40, 255], [30, 220, 220]], (true, true, false)),
-    fx("fogo", "Fogo", "Chamas que sobem", Group::Nature, &[[120, 10, 0], [255, 80, 0], [255, 220, 90]], (true, true, false)),
-    fx("aurora", "Aurora", "Cortinas de luz do norte", Group::Nature, &[[10, 30, 70], [30, 230, 140], [130, 70, 230]], (true, true, false)),
-    fx("chuva", "Chuva", "Gotas caindo no escuro", Group::Nature, &[[5, 12, 40], [110, 200, 255]], (true, true, false)),
-    fx("estrelas", "Estrelas", "Pontos que piscam no céu", Group::Nature, &[[8, 8, 35], [255, 240, 200]], (true, true, false)),
-    fx("oceano", "Oceano", "Ondas do mar em movimento", Group::Nature, &[[0, 20, 80], [0, 120, 200], [130, 240, 240]], (true, true, false)),
-    fx("som", "Batida do som", "Segue a música que está tocando", Group::Reactive, &[[30, 220, 120], [255, 220, 40], [255, 50, 70]], (false, false, false)),
-    fx("temperatura", "Temperatura", "Fria é azul, quente é vermelha", Group::Reactive, &[[30, 120, 255], [60, 230, 120], [255, 50, 30]], (false, false, false)),
-    fx("uso", "Uso do processador", "Uma barra que enche com o esforço", Group::Reactive, &[[25, 25, 60], [60, 220, 160], [255, 90, 60]], (false, false, true)),
+    fx(
+        "onda",
+        "Onda arco-íris",
+        "Todas as cores atravessam o PC",
+        Group::Lively,
+        &[],
+        (true, true, true),
+    ),
+    fx(
+        "solida",
+        "Cor única",
+        "Uma cor parada em tudo",
+        Group::Calm,
+        &[[255, 120, 40]],
+        (false, false, false),
+    ),
+    fx(
+        "respirar",
+        "Respiração",
+        "A luz sobe e desce devagar",
+        Group::Calm,
+        &[[60, 160, 255], [150, 70, 255]],
+        (true, false, false),
+    ),
+    fx(
+        "ciclo",
+        "Ciclo de cores",
+        "Tudo muda de cor junto",
+        Group::Calm,
+        &[],
+        (true, false, false),
+    ),
+    fx(
+        "degrade",
+        "Degradê",
+        "Cores que deslizam uma na outra",
+        Group::Calm,
+        &[[255, 60, 120], [255, 170, 50], [90, 60, 255]],
+        (true, true, true),
+    ),
+    fx(
+        "espiral",
+        "Espiral",
+        "Um redemoinho colorido",
+        Group::Lively,
+        &[],
+        (true, true, false),
+    ),
+    fx(
+        "cometa",
+        "Cometas",
+        "Riscos de luz com cauda",
+        Group::Lively,
+        &[[60, 220, 255], [255, 70, 180]],
+        (true, true, true),
+    ),
+    fx(
+        "ondas",
+        "Ondulação",
+        "Anéis que saem do centro",
+        Group::Lively,
+        &[[20, 40, 140], [60, 240, 220]],
+        (true, true, false),
+    ),
+    fx(
+        "plasma",
+        "Plasma",
+        "Manchas que se misturam",
+        Group::Lively,
+        &[[255, 40, 100], [80, 40, 255], [30, 220, 220]],
+        (true, true, false),
+    ),
+    fx(
+        "fogo",
+        "Fogo",
+        "Chamas que sobem",
+        Group::Nature,
+        &[[120, 10, 0], [255, 80, 0], [255, 220, 90]],
+        (true, true, false),
+    ),
+    fx(
+        "aurora",
+        "Aurora",
+        "Cortinas de luz do norte",
+        Group::Nature,
+        &[[10, 30, 70], [30, 230, 140], [130, 70, 230]],
+        (true, true, false),
+    ),
+    fx(
+        "chuva",
+        "Chuva",
+        "Gotas caindo no escuro",
+        Group::Nature,
+        &[[5, 12, 40], [110, 200, 255]],
+        (true, true, false),
+    ),
+    fx(
+        "estrelas",
+        "Estrelas",
+        "Pontos que piscam no céu",
+        Group::Nature,
+        &[[8, 8, 35], [255, 240, 200]],
+        (true, true, false),
+    ),
+    fx(
+        "oceano",
+        "Oceano",
+        "Ondas do mar em movimento",
+        Group::Nature,
+        &[[0, 20, 80], [0, 120, 200], [130, 240, 240]],
+        (true, true, false),
+    ),
+    fx(
+        "som",
+        "Batida do som",
+        "Segue a música que está tocando",
+        Group::Reactive,
+        &[[30, 220, 120], [255, 220, 40], [255, 50, 70]],
+        (false, false, false),
+    ),
+    fx(
+        "temperatura",
+        "Temperatura",
+        "Fria é azul, quente é vermelha",
+        Group::Reactive,
+        &[[30, 120, 255], [60, 230, 120], [255, 50, 30]],
+        (false, false, false),
+    ),
+    fx(
+        "uso",
+        "Uso do processador",
+        "Uma barra que enche com o esforço",
+        Group::Reactive,
+        &[[25, 25, 60], [60, 220, 160], [255, 90, 60]],
+        (false, false, true),
+    ),
 ];
 
 pub fn info(id: &str) -> &'static Info {
@@ -90,7 +218,14 @@ impl Default for EffectCfg {
 impl EffectCfg {
     pub fn new(id: &str) -> Self {
         let i = info(id);
-        Self { id: i.id.into(), colors: i.colors.to_vec(), speed: 1.0, size: 1.0, angle: 0.0, phase: 0.0 }
+        Self {
+            id: i.id.into(),
+            colors: i.colors.to_vec(),
+            speed: 1.0,
+            size: 1.0,
+            angle: 0.0,
+            phase: 0.0,
+        }
     }
 
     pub fn info(&self) -> &'static Info {
@@ -104,7 +239,13 @@ impl EffectCfg {
 
     fn color(&self, i: usize) -> [f32; 3] {
         let d = self.info().colors;
-        let c = self.colors.get(i).or_else(|| d.get(i)).or_else(|| self.colors.last()).copied().unwrap_or([255; 3]);
+        let c = self
+            .colors
+            .get(i)
+            .or_else(|| d.get(i))
+            .or_else(|| self.colors.last())
+            .copied()
+            .unwrap_or([255; 3]);
         c.map(|v| v as f32)
     }
 
@@ -138,7 +279,11 @@ impl EffectCfg {
             "respirar" => {
                 let w = t * 0.25;
                 let k = 0.5 - 0.5 * (w * TAU).cos();
-                let base = if (w as i64) % 2 == 0 { self.color(0) } else { self.color(1) };
+                let base = if (w as i64) % 2 == 0 {
+                    self.color(0)
+                } else {
+                    self.color(1)
+                };
                 base.map(|v| v * (0.04 + 0.96 * k * k))
             }
             "ciclo" => hsv(t * 0.08, 1.0, 1.0),
@@ -150,7 +295,11 @@ impl EffectCfg {
                 let head = t * (0.28 + 0.22 * hash(lane, 3.0)) + hash(lane, 7.0);
                 let d = (head - along).rem_euclid(1.0);
                 let tail = (1.0 - d / (0.45 * size)).max(0.0);
-                let col = if hash(lane, 11.0) < 0.5 { self.color(0) } else { self.color(1) };
+                let col = if hash(lane, 11.0) < 0.5 {
+                    self.color(0)
+                } else {
+                    self.color(1)
+                };
                 col.map(|v| v * tail * tail)
             }
             "ondas" => {
@@ -159,7 +308,9 @@ impl EffectCfg {
             }
             "plasma" => {
                 let (u, v) = (dx / 60.0 / size, dy / 60.0 / size);
-                let f = (u + t * 0.7).sin() + (v * 1.3 - t * 0.5).sin() + ((u + v) * 0.8 + t * 0.4).sin()
+                let f = (u + t * 0.7).sin()
+                    + (v * 1.3 - t * 0.5).sin()
+                    + ((u + v) * 0.8 + t * 0.4).sin()
                     + ((u * u + v * v).sqrt() * 1.5 - t * 0.6).sin();
                 self.ramp_loop(f / 8.0 + 0.5)
             }
@@ -173,7 +324,11 @@ impl EffectCfg {
             "aurora" => {
                 let w = noise(x / 45.0 / size + t * 0.12, y / 110.0 + t * 0.05, 5.0);
                 let n = noise(x / 28.0 / size - t * 0.18, y / 90.0 + w * 2.0, 6.0);
-                mix(self.color(0), self.ramp(0.45 + 0.55 * w), smooth(((n - 0.25) * 1.8).clamp(0.0, 1.0)))
+                mix(
+                    self.color(0),
+                    self.ramp(0.45 + 0.55 * w),
+                    smooth(((n - 0.25) * 1.8).clamp(0.0, 1.0)),
+                )
             }
             "chuva" => {
                 let col = (x / (7.0 * size)).floor();
@@ -187,7 +342,11 @@ impl EffectCfg {
                 let (cx, cy) = ((x / g).floor(), (y / g).floor());
                 let r = hash(cx * 1.7 + cy * 31.3, 4.0);
                 let tw = (t * (0.25 + r * 0.5) + r * 17.0).fract();
-                let k = if r > 0.45 { (1.0 - (tw * 2.0 - 1.0).abs()).powi(3) } else { 0.0 };
+                let k = if r > 0.45 {
+                    (1.0 - (tw * 2.0 - 1.0).abs()).powi(3)
+                } else {
+                    0.0
+                };
                 mix(self.color(0), self.color(1), k)
             }
             "oceano" => {
@@ -203,7 +362,8 @@ impl EffectCfg {
                 let level = s.bands[i] + (next - s.bands[i]) * p.fract();
                 let h = 1.0 - y / MAP_H;
                 let k = ((level * 1.15 - h) * 5.0).clamp(0.0, 1.0);
-                self.ramp(h).map(|v| v * (0.05 + 0.2 * s.level + 0.75 * k).min(1.0))
+                self.ramp(h)
+                    .map(|v| v * (0.05 + 0.2 * s.level + 0.75 * k).min(1.0))
             }
             "temperatura" => self.ramp((s.temp - 35.0) / 50.0),
             "uso" => {
@@ -223,7 +383,11 @@ impl EffectCfg {
 }
 
 fn mix(a: [f32; 3], b: [f32; 3], k: f32) -> [f32; 3] {
-    [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+    [
+        a[0] + (b[0] - a[0]) * k,
+        a[1] + (b[1] - a[1]) * k,
+        a[2] + (b[2] - a[2]) * k,
+    ]
 }
 
 fn smooth(t: f32) -> f32 {
@@ -240,7 +404,8 @@ pub fn hsv(h: f32, s: f32, v: f32) -> [f32; 3] {
 }
 
 fn hash(a: f32, b: f32) -> f32 {
-    let mut n = (a as i32).wrapping_mul(374_761_393) ^ ((a.fract() * 4096.0) as i32).wrapping_mul(97_531)
+    let mut n = (a as i32).wrapping_mul(374_761_393)
+        ^ ((a.fract() * 4096.0) as i32).wrapping_mul(97_531)
         ^ (b as i32).wrapping_mul(668_265_263);
     n = (n ^ ((n as u32) >> 13) as i32).wrapping_mul(1_274_126_177);
     ((n ^ ((n as u32) >> 16) as i32) as u32 & 0xFFFF) as f32 / 65535.0
@@ -262,8 +427,14 @@ mod tests {
     #[test]
     fn cores_primarias() {
         assert_eq!(hsv(0.0, 1.0, 1.0), [255.0, 0.0, 0.0]);
-        assert_eq!(hsv(1.0 / 3.0, 1.0, 1.0).map(|v| v.round()), [0.0, 255.0, 0.0]);
-        assert_eq!(hsv(2.0 / 3.0, 1.0, 1.0).map(|v| v.round()), [0.0, 0.0, 255.0]);
+        assert_eq!(
+            hsv(1.0 / 3.0, 1.0, 1.0).map(|v| v.round()),
+            [0.0, 255.0, 0.0]
+        );
+        assert_eq!(
+            hsv(2.0 / 3.0, 1.0, 1.0).map(|v| v.round()),
+            [0.0, 0.0, 255.0]
+        );
     }
 
     /// Todo efeito acende alguma coisa, e os animados mudam com o tempo.
@@ -273,7 +444,9 @@ mod tests {
         for e in EFFECTS {
             let mut c = EffectCfg::new(e.id);
             let frame = |c: &EffectCfg| -> Vec<Rgb> {
-                (0..32 * 18).map(|i| c.sample((i % 32) as f32 * 10.0, (i / 32) as f32 * 10.0, &s)).collect()
+                (0..32 * 18)
+                    .map(|i| c.sample((i % 32) as f32 * 10.0, (i / 32) as f32 * 10.0, &s))
+                    .collect()
             };
             let mut lit = false;
             let first = frame(&c);

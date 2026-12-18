@@ -24,7 +24,11 @@ pub fn dir() -> Option<PathBuf> {
 pub fn this_program() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     if cfg!(target_os = "linux")
-        && let Some(image) = appimage(&exe, std::env::var_os("APPDIR"), std::env::var_os("APPIMAGE"))
+        && let Some(image) = appimage(
+            &exe,
+            std::env::var_os("APPDIR"),
+            std::env::var_os("APPIMAGE"),
+        )
     {
         return Ok(image);
     }
@@ -42,7 +46,10 @@ pub fn this_program() -> Result<PathBuf, String> {
 /// As variáveis podem ser de outro AppImage que abriu o NexRGB, por isso a conferência da pasta.
 fn appimage(exe: &Path, dir: Option<OsString>, image: Option<OsString>) -> Option<PathBuf> {
     let dir = dir.filter(|d| !d.is_empty())?;
-    exe.starts_with(dir).then_some(image?).map(PathBuf::from).filter(|p| p.is_absolute())
+    exe.starts_with(dir)
+        .then_some(image?)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
 }
 
 #[cfg(target_os = "linux")]
@@ -54,7 +61,10 @@ mod linux {
     const PATH_KEY: &str = "X-NexRGB-Programa=";
 
     pub fn entry(exe: &Path) -> Result<String, String> {
-        let path = exe.to_str().filter(|p| !p.contains(['\n', '\r'])).ok_or("o caminho do programa tem caracteres inválidos")?;
+        let path = exe
+            .to_str()
+            .filter(|p| !p.contains(['\n', '\r']))
+            .ok_or("o caminho do programa tem caracteres inválidos")?;
         let mut quoted = String::new();
         for c in path.chars() {
             match c {
@@ -80,7 +90,10 @@ mod linux {
     }
 
     fn active(text: &str) -> bool {
-        !text.lines().map(|l| l.replace(' ', "").to_lowercase()).any(|l| l == "hidden=true" || l == "x-gnome-autostart-enabled=false")
+        !text
+            .lines()
+            .map(|l| l.replace(' ', "").to_lowercase())
+            .any(|l| l == "hidden=true" || l == "x-gnome-autostart-enabled=false")
     }
 
     pub fn is_on(dir: &Path) -> bool {
@@ -104,8 +117,13 @@ mod linux {
 
     /// Se o programa mudou de lugar e o caminho guardado não existe mais, aponta para este.
     pub fn heal(dir: &Path, exe: &Path) -> Result<(), String> {
-        let Ok(text) = std::fs::read_to_string(dir.join(FILE)) else { return Ok(()) };
-        let saved = text.lines().find_map(|l| l.strip_prefix(PATH_KEY)).map(|p| p.replace("\\\\", "\\"));
+        let Ok(text) = std::fs::read_to_string(dir.join(FILE)) else {
+            return Ok(());
+        };
+        let saved = text
+            .lines()
+            .find_map(|l| l.strip_prefix(PATH_KEY))
+            .map(|p| p.replace("\\\\", "\\"));
         if active(&text) && saved.is_some_and(|p| !Path::new(&p).exists()) {
             return set(dir, exe, true);
         }
@@ -126,17 +144,24 @@ mod linux {
         let mut found: Vec<String> = vec![];
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let path = e.path();
-            if path.extension().is_none_or(|x| x != "desktop") || path.file_name().is_some_and(|n| n == FILE) {
+            if path.extension().is_none_or(|x| x != "desktop")
+                || path.file_name().is_some_and(|n| n == FILE)
+            {
                 continue;
             }
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             let key = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("");
             let exec = key("Exec=").to_lowercase();
             // Como servidor, o OpenRGB aceita a conexão do NexRGB e não atrapalha.
             if !runs_rgb(&exec) || exec.contains("openrgb") && exec.contains("--server") {
                 continue;
             }
-            let name = Some(key("Name=")).filter(|n| !n.is_empty()).or(path.file_stem().and_then(|s| s.to_str())).unwrap_or("outro programa");
+            let name = Some(key("Name="))
+                .filter(|n| !n.is_empty())
+                .or(path.file_stem().and_then(|s| s.to_str()))
+                .unwrap_or("outro programa");
             if active(&text) && !found.iter().any(|f| f == name) {
                 found.push(name.into());
             }
@@ -154,7 +179,10 @@ mod others {
     fn item(exe: &Path) -> Result<AutoLaunch, String> {
         AutoLaunchBuilder::new()
             .set_app_name("NexRGB")
-            .set_app_path(exe.to_str().ok_or("o caminho do programa tem caracteres inválidos")?)
+            .set_app_path(
+                exe.to_str()
+                    .ok_or("o caminho do programa tem caracteres inválidos")?,
+            )
             .set_args(&[LOGIN_ARG])
             .set_macos_launch_mode(MacOSLaunchMode::LaunchAgent)
             .set_windows_enable_mode(WindowsEnableMode::CurrentUser)
@@ -163,7 +191,9 @@ mod others {
     }
 
     pub fn is_on(_: &Path) -> bool {
-        this_program().and_then(|exe| item(&exe)?.is_enabled().map_err(|e| e.to_string())).unwrap_or(false)
+        this_program()
+            .and_then(|exe| item(&exe)?.is_enabled().map_err(|e| e.to_string()))
+            .unwrap_or(false)
     }
 
     pub fn set(_: &Path, exe: &Path, on: bool) -> Result<(), String> {
@@ -173,7 +203,11 @@ mod others {
 
     /// Mantém o início apontando para a cópia em uso, se a pessoa o deixou ligado.
     pub fn heal(dir: &Path, exe: &Path) -> Result<(), String> {
-        if is_on(dir) { set(dir, exe, true) } else { Ok(()) }
+        if is_on(dir) {
+            set(dir, exe, true)
+        } else {
+            Ok(())
+        }
     }
 
     /// Aqui o aviso vem só na hora de conectar, quando o outro programa está aberto.
@@ -205,7 +239,10 @@ fn inicio_do_windows_e_do_mac() {
     #[cfg(windows)]
     {
         let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-        let out = std::process::Command::new("reg").args(["query", key, "/v", "NexRGB"]).output().unwrap();
+        let out = std::process::Command::new("reg")
+            .args(["query", key, "/v", "NexRGB"])
+            .output()
+            .unwrap();
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
         println!("{}", text.trim());
         assert!(text.contains(LOGIN_ARG) && text.contains(exe.to_str().unwrap()));
@@ -229,7 +266,10 @@ mod tests {
         set(&d, exe, true).unwrap();
         assert!(is_on(&d));
         let text = std::fs::read_to_string(d.join(FILE)).unwrap();
-        assert!(text.contains("\nExec=\"/casa/Craft Anything/nexrgb\" --inicio\n"), "{text}");
+        assert!(
+            text.contains("\nExec=\"/casa/Craft Anything/nexrgb\" --inicio\n"),
+            "{text}"
+        );
         std::fs::write(d.join(FILE), format!("{text}Hidden=true\n")).unwrap();
         assert!(!is_on(&d), "desligado nas configurações do sistema");
         set(&d, exe, true).unwrap();
@@ -244,8 +284,15 @@ mod tests {
         let exe = Path::new("/tmp/.mount_NexX/usr/bin/nexrgb");
         let var = |s: &str| Some(OsString::from(s));
         let file = || var("/casa/NexRGB.AppImage");
-        assert_eq!(appimage(exe, var("/tmp/.mount_NexX"), file()), Some("/casa/NexRGB.AppImage".into()));
-        assert_eq!(appimage(exe, var("/tmp/.mount_Outro"), file()), None, "outro AppImage abriu o NexRGB");
+        assert_eq!(
+            appimage(exe, var("/tmp/.mount_NexX"), file()),
+            Some("/casa/NexRGB.AppImage".into())
+        );
+        assert_eq!(
+            appimage(exe, var("/tmp/.mount_Outro"), file()),
+            None,
+            "outro AppImage abriu o NexRGB"
+        );
         assert_eq!(appimage(exe, var(""), file()), None);
         assert_eq!(appimage(exe, None, None), None);
     }
@@ -253,7 +300,10 @@ mod tests {
     #[test]
     fn caminho_com_simbolos() {
         let t = entry(Path::new(r#"/a b/c"d$e%f\g"#)).unwrap();
-        assert!(t.contains(r#"Exec="/a b/c\\"d\\$e%%f\\\\g" --inicio"#), "{t}");
+        assert!(
+            t.contains(r#"Exec="/a b/c\\"d\\$e%%f\\\\g" --inicio"#),
+            "{t}"
+        );
         assert!(entry(Path::new("/a\nExec=mal")).is_err());
     }
 
@@ -261,8 +311,14 @@ mod tests {
     #[test]
     #[ignore]
     fn entrada_para_o_sistema() {
-        let var = |n: &str| PathBuf::from(std::env::var_os(n).unwrap_or_else(|| panic!("defina {n}")));
-        set(&var("NEXRGB_TESTE_PASTA"), &var("NEXRGB_TESTE_PROGRAMA"), true).unwrap();
+        let var =
+            |n: &str| PathBuf::from(std::env::var_os(n).unwrap_or_else(|| panic!("defina {n}")));
+        set(
+            &var("NEXRGB_TESTE_PASTA"),
+            &var("NEXRGB_TESTE_PROGRAMA"),
+            true,
+        )
+        .unwrap();
     }
 
     #[test]
@@ -287,11 +343,23 @@ mod tests {
     fn reconhece_concorrentes_sem_tocar_neles() {
         let d = test_dir("concorrentes");
         let put = |n: &str, t: &str| std::fs::write(d.join(n), t).unwrap();
-        put("a.desktop", "[Desktop Entry]\nName=Outro RGB\nExec=/opt/outro/OutroRgb --silent\n");
-        put("b.desktop", "[Desktop Entry]\nName=Outro RGB\nExec=\"/opt/com espaço/outrorgb\" %U\n");
+        put(
+            "a.desktop",
+            "[Desktop Entry]\nName=Outro RGB\nExec=/opt/outro/OutroRgb --silent\n",
+        );
+        put(
+            "b.desktop",
+            "[Desktop Entry]\nName=Outro RGB\nExec=\"/opt/com espaço/outrorgb\" %U\n",
+        );
         put("c.desktop", "[Desktop Entry]\nExec=openrgb --server\n");
-        put("d.desktop", "[Desktop Entry]\nExec=openrgb --startminimized\nHidden=true\n");
-        put("e.desktop", "[Desktop Entry]\nExec=\"/casa/projetos rgb/editor\" --novo\n");
+        put(
+            "d.desktop",
+            "[Desktop Entry]\nExec=openrgb --startminimized\nHidden=true\n",
+        );
+        put(
+            "e.desktop",
+            "[Desktop Entry]\nExec=\"/casa/projetos rgb/editor\" --novo\n",
+        );
         assert_eq!(rivals(&d), ["Outro RGB"]);
         std::fs::remove_dir_all(d).unwrap();
     }

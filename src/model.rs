@@ -78,14 +78,21 @@ pub struct Device {
 }
 
 impl Device {
+    /// Tem LEDs ou pode vir a ter: uma controladora nova começa com todos os conectores em zero.
+    pub fn has_lights(&self) -> bool {
+        !self.leds.is_empty() || self.zones.iter().any(Zone::resizable)
+    }
+
     pub fn zone_title(&self, z: usize) -> String {
         let zone = &self.zones[z];
         let n = zone.name.to_lowercase();
         if zone.resizable() && n.contains("addressable") {
             let digits: String = n.chars().filter(|c| c.is_ascii_digit()).collect();
-            format!("Conector de fita/ventoinha {digits}").trim().to_string()
+            format!("Conector de fita/ventoinha {digits}")
+                .trim()
+                .to_string()
         } else if self.kind == Kind::Board && n.contains("mainboard") {
-            "NexRGB da placa".into()
+            "LEDs da placa".into()
         } else if self.kind == Kind::Keyboard {
             "Teclas".into()
         } else if self.kind == Kind::Ram {
@@ -103,8 +110,16 @@ pub fn finish_devices(devs: &mut [Device]) {
         let nth = names[..i].iter().filter(|n| **n == names[i]).count();
         let total = names.iter().filter(|n| **n == names[i]).count();
         devs[i].key = format!("{}#{}", names[i], nth);
-        let base = if names[i] == "ENE DRAM" { "Memória RAM".to_string() } else { names[i].clone() };
-        devs[i].name = if total > 1 { format!("{base} {}", nth + 1) } else { base };
+        let base = if names[i] == "ENE DRAM" {
+            "Memória RAM".to_string()
+        } else {
+            names[i].clone()
+        };
+        devs[i].name = if total > 1 {
+            format!("{base} {}", nth + 1)
+        } else {
+            base
+        };
     }
 }
 
@@ -130,7 +145,11 @@ pub fn parse_known_devices(text: &str) -> Option<Vec<Device>> {
         }
         let leds: Vec<String> = c["leds"]
             .as_array()
-            .map(|l| l.iter().map(|x| x["name"].as_str().unwrap_or("LED").to_string()).collect())
+            .map(|l| {
+                l.iter()
+                    .map(|x| x["name"].as_str().unwrap_or("LED").to_string())
+                    .collect()
+            })
             .unwrap_or_default();
         let mut zones = vec![];
         let mut start = 0;
@@ -138,10 +157,17 @@ pub fn parse_known_devices(text: &str) -> Option<Vec<Device>> {
             let num = |k: &str| z[k].as_u64().unwrap_or(0) as usize;
             let count = num("leds_count").min(leds.len().saturating_sub(start));
             let m = &z["matrix_map"];
-            let (w, h) = (m["width"].as_u64().unwrap_or(0) as usize, m["height"].as_u64().unwrap_or(0) as usize);
+            let (w, h) = (
+                m["width"].as_u64().unwrap_or(0) as usize,
+                m["height"].as_u64().unwrap_or(0) as usize,
+            );
             let map: Vec<u32> = m["map"]
                 .as_array()
-                .map(|a| a.iter().map(|x| x.as_u64().unwrap_or(u32::MAX as u64) as u32).collect())
+                .map(|a| {
+                    a.iter()
+                        .map(|x| x.as_u64().unwrap_or(u32::MAX as u64) as u32)
+                        .collect()
+                })
                 .unwrap_or_default();
             zones.push(Zone {
                 name: z["name"].as_str().unwrap_or("Zona").to_string(),
@@ -153,15 +179,16 @@ pub fn parse_known_devices(text: &str) -> Option<Vec<Device>> {
             });
             start += count;
         }
-        if !leds.is_empty() {
-            out.push(Device {
-                key: String::new(),
-                name,
-                kind: Kind::from_type(c["type"].as_i64().unwrap_or(-1)),
-                location,
-                zones,
-                leds,
-            });
+        let dev = Device {
+            key: String::new(),
+            name,
+            kind: Kind::from_type(c["type"].as_i64().unwrap_or(-1)),
+            location,
+            zones,
+            leds,
+        };
+        if dev.has_lights() {
+            out.push(dev);
         }
     }
     finish_devices(&mut out);
@@ -175,7 +202,14 @@ pub fn sample_devices() -> Vec<Device> {
         name: name.into(),
         kind,
         location: "exemplo".into(),
-        zones: vec![Zone { name: "NexRGB".into(), start: 0, count: n, min: n, max: n, matrix: None }],
+        zones: vec![Zone {
+            name: "LEDs".into(),
+            start: 0,
+            count: n,
+            min: n,
+            max: n,
+            matrix: None,
+        }],
         leds: (1..=n).map(|i| format!("LED {i}")).collect(),
     };
     let mut v = vec![
@@ -216,52 +250,157 @@ impl Shape {
     ];
 }
 
+/// Altura da fileira e suas teclas: nome, posição e largura.
+type KeyRow = (f32, &'static [(&'static str, f32, f32)]);
+
 /// Teclado físico: nome da tecla -> posição.
 fn key_cell(name: &str) -> Option<Cell> {
-    const ROWS: &[(f32, &[(&str, f32, f32)])] = &[
-        (0.0, &[
-            ("Escape", 0.0, 1.0), ("F1", 2.0, 1.0), ("F2", 3.0, 1.0), ("F3", 4.0, 1.0), ("F4", 5.0, 1.0),
-            ("F5", 6.5, 1.0), ("F6", 7.5, 1.0), ("F7", 8.5, 1.0), ("F8", 9.5, 1.0), ("F9", 11.0, 1.0),
-            ("F10", 12.0, 1.0), ("F11", 13.0, 1.0), ("F12", 14.0, 1.0), ("Print Screen", 15.25, 1.0),
-            ("Scroll Lock", 16.25, 1.0), ("Pause/Break", 17.25, 1.0),
-        ]),
-        (1.25, &[
-            ("`", 0.0, 1.0), ("1", 1.0, 1.0), ("2", 2.0, 1.0), ("3", 3.0, 1.0), ("4", 4.0, 1.0), ("5", 5.0, 1.0),
-            ("6", 6.0, 1.0), ("7", 7.0, 1.0), ("8", 8.0, 1.0), ("9", 9.0, 1.0), ("0", 10.0, 1.0), ("-", 11.0, 1.0),
-            ("=", 12.0, 1.0), ("Backspace", 13.0, 2.0), ("Insert", 15.25, 1.0), ("Home", 16.25, 1.0),
-            ("Page Up", 17.25, 1.0), ("Num Lock", 18.5, 1.0), ("Number Pad /", 19.5, 1.0),
-            ("Number Pad *", 20.5, 1.0), ("Number Pad -", 21.5, 1.0),
-        ]),
-        (2.25, &[
-            ("Tab", 0.0, 1.5), ("Q", 1.5, 1.0), ("W", 2.5, 1.0), ("E", 3.5, 1.0), ("R", 4.5, 1.0), ("T", 5.5, 1.0),
-            ("Y", 6.5, 1.0), ("U", 7.5, 1.0), ("I", 8.5, 1.0), ("O", 9.5, 1.0), ("P", 10.5, 1.0), ("[", 11.5, 1.0),
-            ("]", 12.5, 1.0), ("\\ (ANSI)", 13.5, 1.5), ("Delete", 15.25, 1.0), ("End", 16.25, 1.0),
-            ("Page Down", 17.25, 1.0), ("Number Pad 7", 18.5, 1.0), ("Number Pad 8", 19.5, 1.0),
-            ("Number Pad 9", 20.5, 1.0), ("Number Pad +", 21.5, 1.0),
-        ]),
-        (3.25, &[
-            ("Caps Lock", 0.0, 1.75), ("A", 1.75, 1.0), ("S", 2.75, 1.0), ("D", 3.75, 1.0), ("F", 4.75, 1.0),
-            ("G", 5.75, 1.0), ("H", 6.75, 1.0), ("J", 7.75, 1.0), ("K", 8.75, 1.0), ("L", 9.75, 1.0),
-            (";", 10.75, 1.0), ("'", 11.75, 1.0), ("Enter (ISO)", 12.75, 1.0), ("Enter", 13.75, 1.25),
-            ("Number Pad 4", 18.5, 1.0), ("Number Pad 5", 19.5, 1.0), ("Number Pad 6", 20.5, 1.0),
-        ]),
-        (4.25, &[
-            ("Left Shift", 0.0, 1.25), ("\\ (ISO)", 1.25, 1.0), ("Z", 2.25, 1.0), ("X", 3.25, 1.0), ("C", 4.25, 1.0),
-            ("V", 5.25, 1.0), ("B", 6.25, 1.0), ("N", 7.25, 1.0), ("M", 8.25, 1.0), (",", 9.25, 1.0), (".", 10.25, 1.0),
-            ("/", 11.25, 1.0), ("Right Shift", 12.25, 2.75), ("Up Arrow", 16.25, 1.0), ("Number Pad 1", 18.5, 1.0),
-            ("Number Pad 2", 19.5, 1.0), ("Number Pad 3", 20.5, 1.0), ("Number Pad Enter", 21.5, 1.0),
-        ]),
-        (5.25, &[
-            ("Left Control", 0.0, 1.25), ("Left Windows", 1.25, 1.25), ("Left Alt", 2.5, 1.25), ("Space", 3.75, 6.25),
-            ("Right Alt", 10.0, 1.25), ("Right Windows", 11.25, 1.25), ("Menu", 12.5, 1.25),
-            ("Right Control", 13.75, 1.25), ("Left Arrow", 15.25, 1.0), ("Down Arrow", 16.25, 1.0),
-            ("Right Arrow", 17.25, 1.0), ("Number Pad 0", 18.5, 2.0), ("Number Pad .", 20.5, 1.0),
-        ]),
+    const ROWS: &[KeyRow] = &[
+        (
+            0.0,
+            &[
+                ("Escape", 0.0, 1.0),
+                ("F1", 2.0, 1.0),
+                ("F2", 3.0, 1.0),
+                ("F3", 4.0, 1.0),
+                ("F4", 5.0, 1.0),
+                ("F5", 6.5, 1.0),
+                ("F6", 7.5, 1.0),
+                ("F7", 8.5, 1.0),
+                ("F8", 9.5, 1.0),
+                ("F9", 11.0, 1.0),
+                ("F10", 12.0, 1.0),
+                ("F11", 13.0, 1.0),
+                ("F12", 14.0, 1.0),
+                ("Print Screen", 15.25, 1.0),
+                ("Scroll Lock", 16.25, 1.0),
+                ("Pause/Break", 17.25, 1.0),
+            ],
+        ),
+        (
+            1.25,
+            &[
+                ("`", 0.0, 1.0),
+                ("1", 1.0, 1.0),
+                ("2", 2.0, 1.0),
+                ("3", 3.0, 1.0),
+                ("4", 4.0, 1.0),
+                ("5", 5.0, 1.0),
+                ("6", 6.0, 1.0),
+                ("7", 7.0, 1.0),
+                ("8", 8.0, 1.0),
+                ("9", 9.0, 1.0),
+                ("0", 10.0, 1.0),
+                ("-", 11.0, 1.0),
+                ("=", 12.0, 1.0),
+                ("Backspace", 13.0, 2.0),
+                ("Insert", 15.25, 1.0),
+                ("Home", 16.25, 1.0),
+                ("Page Up", 17.25, 1.0),
+                ("Num Lock", 18.5, 1.0),
+                ("Number Pad /", 19.5, 1.0),
+                ("Number Pad *", 20.5, 1.0),
+                ("Number Pad -", 21.5, 1.0),
+            ],
+        ),
+        (
+            2.25,
+            &[
+                ("Tab", 0.0, 1.5),
+                ("Q", 1.5, 1.0),
+                ("W", 2.5, 1.0),
+                ("E", 3.5, 1.0),
+                ("R", 4.5, 1.0),
+                ("T", 5.5, 1.0),
+                ("Y", 6.5, 1.0),
+                ("U", 7.5, 1.0),
+                ("I", 8.5, 1.0),
+                ("O", 9.5, 1.0),
+                ("P", 10.5, 1.0),
+                ("[", 11.5, 1.0),
+                ("]", 12.5, 1.0),
+                ("\\ (ANSI)", 13.5, 1.5),
+                ("Delete", 15.25, 1.0),
+                ("End", 16.25, 1.0),
+                ("Page Down", 17.25, 1.0),
+                ("Number Pad 7", 18.5, 1.0),
+                ("Number Pad 8", 19.5, 1.0),
+                ("Number Pad 9", 20.5, 1.0),
+                ("Number Pad +", 21.5, 1.0),
+            ],
+        ),
+        (
+            3.25,
+            &[
+                ("Caps Lock", 0.0, 1.75),
+                ("A", 1.75, 1.0),
+                ("S", 2.75, 1.0),
+                ("D", 3.75, 1.0),
+                ("F", 4.75, 1.0),
+                ("G", 5.75, 1.0),
+                ("H", 6.75, 1.0),
+                ("J", 7.75, 1.0),
+                ("K", 8.75, 1.0),
+                ("L", 9.75, 1.0),
+                (";", 10.75, 1.0),
+                ("'", 11.75, 1.0),
+                ("Enter (ISO)", 12.75, 1.0),
+                ("Enter", 13.75, 1.25),
+                ("Number Pad 4", 18.5, 1.0),
+                ("Number Pad 5", 19.5, 1.0),
+                ("Number Pad 6", 20.5, 1.0),
+            ],
+        ),
+        (
+            4.25,
+            &[
+                ("Left Shift", 0.0, 1.25),
+                ("\\ (ISO)", 1.25, 1.0),
+                ("Z", 2.25, 1.0),
+                ("X", 3.25, 1.0),
+                ("C", 4.25, 1.0),
+                ("V", 5.25, 1.0),
+                ("B", 6.25, 1.0),
+                ("N", 7.25, 1.0),
+                ("M", 8.25, 1.0),
+                (",", 9.25, 1.0),
+                (".", 10.25, 1.0),
+                ("/", 11.25, 1.0),
+                ("Right Shift", 12.25, 2.75),
+                ("Up Arrow", 16.25, 1.0),
+                ("Number Pad 1", 18.5, 1.0),
+                ("Number Pad 2", 19.5, 1.0),
+                ("Number Pad 3", 20.5, 1.0),
+                ("Number Pad Enter", 21.5, 1.0),
+            ],
+        ),
+        (
+            5.25,
+            &[
+                ("Left Control", 0.0, 1.25),
+                ("Left Windows", 1.25, 1.25),
+                ("Left Alt", 2.5, 1.25),
+                ("Space", 3.75, 6.25),
+                ("Right Alt", 10.0, 1.25),
+                ("Right Windows", 11.25, 1.25),
+                ("Menu", 12.5, 1.25),
+                ("Right Control", 13.75, 1.25),
+                ("Left Arrow", 15.25, 1.0),
+                ("Down Arrow", 16.25, 1.0),
+                ("Right Arrow", 17.25, 1.0),
+                ("Number Pad 0", 18.5, 2.0),
+                ("Number Pad .", 20.5, 1.0),
+            ],
+        ),
     ];
     let n = name.strip_prefix("Key: ").unwrap_or(name);
     for (y, keys) in ROWS {
         if let Some(&(_, x, w)) = keys.iter().find(|k| k.0 == n) {
-            let h = if n == "Number Pad +" || n == "Number Pad Enter" { 2.0 } else { 1.0 };
+            let h = if n == "Number Pad +" || n == "Number Pad Enter" {
+                2.0
+            } else {
+                1.0
+            };
             return Some(Cell { x, y: *y, w, h });
         }
     }
@@ -307,14 +446,23 @@ pub fn zone_cells(dev: &Device, z: usize, shape: Shape) -> (Vec<Cell>, f32, f32)
     let mut cells: Vec<Cell> = vec![];
     if shape == Shape::Auto {
         if dev.kind == Kind::Keyboard {
-            let keys: Option<Vec<Cell>> =
-                (zone.start..zone.start + n).map(|i| dev.leds.get(i).and_then(|l| key_cell(l))).collect();
+            let keys: Option<Vec<Cell>> = (zone.start..zone.start + n)
+                .map(|i| dev.leds.get(i).and_then(|l| key_cell(l)))
+                .collect();
             cells = keys.unwrap_or_default();
         }
         if cells.is_empty()
             && let Some((w, _, map)) = &zone.matrix
         {
-            cells = vec![Cell { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }; n];
+            cells = vec![
+                Cell {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 1.0,
+                    h: 1.0
+                };
+                n
+            ];
             for (i, led) in map.iter().enumerate() {
                 if let Some(c) = cells.get_mut(*led as usize) {
                     (c.x, c.y) = ((i % w) as f32, (i / w) as f32);
@@ -329,7 +477,8 @@ pub fn zone_cells(dev: &Device, z: usize, shape: Shape) -> (Vec<Cell>, f32, f32)
                 let (x, y) = match shape {
                     Shape::Ring => {
                         let r = (n as f32 * 1.15 / std::f32::consts::TAU).max(0.9);
-                        let a = f / n.max(1) as f32 * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+                        let a = f / n.max(1) as f32 * std::f32::consts::TAU
+                            - std::f32::consts::FRAC_PI_2;
                         (r + r * a.cos(), r + r * a.sin())
                     }
                     Shape::Column => (0.0, f),
@@ -338,7 +487,12 @@ pub fn zone_cells(dev: &Device, z: usize, shape: Shape) -> (Vec<Cell>, f32, f32)
                     Shape::Auto if dev.kind == Kind::Ram => (0.0, f),
                     Shape::Auto => ((i % 24) as f32, (i / 24) as f32),
                 };
-                Cell { x, y, w: 1.0, h: 1.0 }
+                Cell {
+                    x,
+                    y,
+                    w: 1.0,
+                    h: 1.0,
+                }
             })
             .collect();
     }
@@ -366,7 +520,14 @@ pub struct ZoneCfg {
 
 impl Default for ZoneCfg {
     fn default() -> Self {
-        Self { x: MAP_W / 2.0, y: MAP_H / 2.0, scale: 8.0, rot: 0.0, shape: Shape::Auto, leds: None }
+        Self {
+            x: MAP_W / 2.0,
+            y: MAP_H / 2.0,
+            scale: 8.0,
+            rot: 0.0,
+            shape: Shape::Auto,
+            leds: None,
+        }
     }
 }
 
@@ -457,7 +618,11 @@ impl Default for Project {
 
 /// Pasta de configurações da pessoa, no lugar que cada sistema usa.
 pub fn config_dir() -> Option<std::path::PathBuf> {
-    let var = |n: &str| std::env::var_os(n).map(std::path::PathBuf::from).filter(|p| p.is_absolute());
+    let var = |n: &str| {
+        std::env::var_os(n)
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
     if cfg!(windows) {
         var("APPDATA")
     } else if cfg!(target_os = "macos") {
@@ -473,8 +638,12 @@ impl Project {
     }
 
     pub fn load() -> Self {
-        let Some(path) = Self::path() else { return Self::default() };
-        let Ok(text) = std::fs::read_to_string(&path) else { return Self::default() };
+        let Some(path) = Self::path() else {
+            return Self::default();
+        };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return Self::default();
+        };
         match serde_json::from_str(&text) {
             Ok(p) => p,
             Err(_) => {
@@ -510,7 +679,11 @@ impl Look {
     }
 
     pub fn is_ready(&self, devs: &[Device]) -> bool {
-        devs.iter().all(|d| self.devices.get(&d.key).is_some_and(|c| c.zones.len() >= d.zones.len()))
+        devs.iter().all(|d| {
+            self.devices
+                .get(&d.key)
+                .is_some_and(|c| c.zones.len() >= d.zones.len())
+        })
     }
 
     /// Garante uma configuração para cada aparelho e zona, com posição inicial sem sobreposição.
@@ -547,5 +720,30 @@ impl Look {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reconhece_controladora_ainda_sem_leds() {
+        let zone = |max: u32| {
+            format!(
+                r#"[{{"name": "Addressable 1", "leds_count": 0, "leds_min": 0, "leds_max": {max}}}]"#
+            )
+        };
+        let text = format!(
+            r#"{{"controllers": [{{"name": "Fita", "zones": {}}}, {{"name": "Sem luz", "zones": {}}}]}}"#,
+            zone(120),
+            zone(0)
+        );
+        let names: Vec<String> = parse_known_devices(&text)
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(names, ["Fita"]);
     }
 }
