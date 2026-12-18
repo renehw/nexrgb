@@ -3,19 +3,21 @@
 A program to control the LEDs in your PC: motherboard, memory, keyboard, strips and fans.
 Written in Rust, with no account, no internet connection and no data collection.
 
-The program's interface is in Brazilian Portuguese. This document quotes button and screen names as they
-appear on screen, with the English meaning next to them.
+The interface comes in English, Brazilian Portuguese and Spanish. It starts in the first of the system's preferred
+languages that it has (English if none is Portuguese or Spanish) and you can change it in Settings, in the
+"Language / Idioma" section at the top. The change applies at once, tray menu included. This document quotes button and
+screen names as they appear in the English interface.
 
 ## What it does
 
-- **Mapa (Map):** place each device where it really sits, and the effect flows across all of them together.
-- **Efeitos (Effects):** 17 effects, all unlocked. Some react to sound, processor usage and processor temperature.
-- **Aparelhos (Devices):** brightness, effect, color and number of LEDs for each one.
-- **Pintar LEDs (Paint LEDs):** a fixed color for each LED or key.
-- **Cenas (Scenes):** save a look and return to it with one click.
+- **Map:** place each device where it really sits, and the effect flows across all of them together.
+- **Effects:** 17 effects, all unlocked. Some react to sound, processor usage and processor temperature.
+- **Devices:** brightness, effect, color and number of LEDs for each one.
+- **Paint LEDs:** a fixed color for each LED or key.
+- **Scenes:** save a look and return to it with one click.
 - **Background:** when closed with the X, it stays in the system tray with the lights on. You can turn this off in
-  Ajustes (Settings); to quit for good, use Sair (Quit) in the icon's menu.
-- **Ajustes (Settings):** start with the computer, connect automatically, frames per second and sensors.
+  Settings; to quit for good, use Quit in the icon's menu.
+- **Settings:** language, start with the computer, connect automatically, frames per second and sensors.
 
 ## Install
 
@@ -29,12 +31,12 @@ packages**: there is nothing to install separately.
 | macOS | `NexRGB-<version>-macos-arm64.dmg` (Apple chips) or `-intel.dmg` | macOS 15 or newer |
 
 Before opening it, **close other lighting programs** and turn off their automatic startup. Two programs
-running at once fight over the LEDs. Then click **Conectar às luzes** (Connect to the lights).
+running at once fight over the LEDs. Then click **Connect to the lights**.
 
 ### Linux
 
 1. Make the file executable (Properties > Permissions, or `chmod +x NexRGB-*.AppImage`) and open it.
-2. If **Liberar acesso** (Allow access) appears, click it and enter the administrator password. This happens
+2. If **Allow access** appears, click it and enter the administrator password. This happens
    only once: it installs the OpenRGB rules in `/etc/udev/rules.d/60-openrgb.rules` and loads the `i2c-dev`
    module, used by memory sticks. If a device is still missing, restart the computer.
 
@@ -65,8 +67,12 @@ xattr -dr com.apple.quarantine /Applications/NexRGB.app
 | Temperature | tested | missing on many PCs; sometimes requires running as administrator | not confirmed |
 | Sound effects | uses the `parec` command | not confirmed | not confirmed |
 
-Sending colors to real LEDs was confirmed only on Linux. Without a temperature reading, the Temperatura
-(Temperature) effect follows processor usage.
+Sending colors to real LEDs was confirmed only on Linux. Without a temperature reading, the Temperature
+effect follows processor usage.
+
+The Windows installer, the sound permission text on macOS and the menu entry description on Linux also exist in
+the three languages, following the system's language rather than the setting inside the program. The Windows and
+macOS parts were not tested on those systems.
 
 ## Building the packages
 
@@ -143,7 +149,7 @@ startup. Do not run them on your everyday PC.
 
 | Option | Purpose |
 |---|---|
-| `--tela <name>` | opens on a given screen: `mapa` (map), `efeitos` (effects), `aparelhos` (devices), `pintar` (paint), `cenas` (scenes) or `ajustes` (settings) |
+| `--tela <name>` | opens on a given screen: `mapa` (map), `efeitos` (effects), `aparelhos` (devices), `pintar` (paint), `cenas` (scenes) or `ajustes` (settings); these names are the same in every language |
 | `--porta <number>` | uses an OpenRGB already listening on another port (the default is 6742) |
 | `--screenshot <file.png>` | saves a picture of the window and closes, without touching the lights; the sensor numbers are examples |
 | `--inicio` | used by the system when the computer starts |
@@ -154,19 +160,18 @@ startup. Do not run them on your everyday PC.
 - Windows: `%APPDATA%\nexrgb\projeto.json`
 - macOS: `~/Library/Application Support/nexrgb/projeto.json`
 
+It also keeps your language choice (`language`: `en`, `pt` or `es`; when absent, the system's language is used).
 To take your scenes and settings to another installation, copy this file while NexRGB is closed.
 
 ## Common problems
 
-- **"Outro programa de luzes está aberto" (another lighting program is open):** close the other program and
-  click Conectar às luzes.
-- **"O OpenRGB já está aberto, mas sem aceitar conexões" (OpenRGB is already open but not accepting
-  connections):** close OpenRGB; NexRGB opens it the right way.
-- **Part of a strip or fan stays dark:** in Aparelhos, increase "LEDs ligados" (connected LEDs).
+- **"Another lights program is open":** close the other program and click Connect to the lights.
+- **"OpenRGB is already open but not accepting connections":** close OpenRGB; NexRGB opens it the right way.
+- **Part of a strip or fan stays dark:** in Devices, increase "Connected LEDs".
 - **It no longer starts with the computer:** if you moved or deleted the program, open it once from its new
-  location. If that is not enough, uncheck and check the option again in Ajustes.
-- **The lights stop when the window closes:** in Ajustes, check "Ao fechar a janela no X, continuar na bandeja
-  do sistema" (keep running in the system tray when the window is closed). On GNOME, the tray only exists with
+  location. If that is not enough, uncheck and check the option again in Settings.
+- **The lights stop when the window closes:** in Settings, check "When closing the window with the X, keep
+  running in the system tray". On GNOME, the tray only exists with
   the AppIndicator extension; without it, closing the window quits the program.
 - **I closed the window and the program disappeared:** it is in the tray, near the clock. On Windows 11, it may
   be behind the "^" arrow. Opening NexRGB again also brings the window back.

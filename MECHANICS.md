@@ -2,7 +2,7 @@
 
 How NexRGB works inside, and the values we chose. The main numbers are also in `mechanics.json`.
 
-Names in quotes are shown as they appear in the program, whose interface is in Brazilian Portuguese.
+Names in quotes are shown as they appear in the English interface (see "Languages" at the end).
 
 ## Starting with the computer
 
@@ -10,7 +10,7 @@ Names in quotes are shown as they appear in the program, whose interface is in B
 - Linux: `nexrgb.desktop`, in the user's autostart folder, with the path in quotes and the `--inicio`
   argument. Windows: the user's "Run" list. macOS: a LaunchAgent.
 - The state shown comes from the system, so turning it off in the system settings also applies here.
-- Turning the option on also checks "Conectar sozinho" (connect automatically); otherwise the program would
+- Turning the option on also checks "Connect automatically"; otherwise the program would
   open without lighting anything.
 - With `--inicio`, the program goes straight to the tray (this can be unchecked). If there is no tray within
   15 s, or if the tray option is off, the window opens minimized.
@@ -48,6 +48,43 @@ The lights depend on OpenRGB on all three systems. It is looked for first inside
 the programs folder (Windows and macOS) and in the PATH.
 
 Without a temperature reading, the effect uses `35 + 50 × usage` °C, the same 35 to 85 °C range as its colors.
+
+## Languages
+
+- The interface exists in English, Brazilian Portuguese and Spanish. At startup the language is the system's: its
+  preferred languages are read in order and the first one that is Portuguese, Spanish or English wins; if none
+  is, the interface is in English. Only the language part of a tag counts (`pt*`, `es*`, `en*`, so `est` is not
+  Spanish), and `C` and `POSIX` mean English, so they stop the search too.
+- The choice is in Settings, in the "Language / Idioma" section, the first one. It applies at once to the whole
+  window, to the tray menu and to an error already on screen; the first option, "System language", goes back to
+  following the system.
+- It is saved in `projeto.json` as `language` (`en`, `pt` or `es`). When there is no `language`, the system's is
+  used. An unknown or malformed value counts as absent and does not stop the rest of the file from loading.
+- What is saved never depends on the language: effect ids, device keys (built from the name the hardware
+  reports) and the screen names of `--tela` (`mapa`, `efeitos`, ...) are the same in all of them, so changing
+  language loses no scene or setting.
+- The Windows installer, the macOS sound permission text and the Linux menu entry description also exist in the
+  three languages, but they follow the system, not this setting. The Windows and macOS ones were not tested on
+  those systems.
+
+To add a text, write it in all three languages where it is used, with the helpers of `src/i18n.rs`:
+`Text::new(en, pt, es)` for constant tables, `tr(en, pt, es)` for plain strings and `trf!(en, pt, es, args)` for
+formatted ones. Each takes the three versions as required arguments, so a missing translation does not compile.
+When a text quotes a label (such as "Connect to the lights"), it uses the shared constant in `src/i18n.rs` so the
+two stay in step (a few Portuguese texts shorten the quoted label by hand instead, such as "Conectar" and
+"Conectar sozinho", so they must be checked too). An error that is kept and shown later (OpenRGB, the permission,
+the automatic start) is a `Message`: build it from a `Text`, or write `Message::System(..)` for the system's own
+error, never from `tr` or `trf!`, so it is written in the language current when it is shown, not when it happened.
+
+Adding a language means: a new variant in `Lang`, in `Lang::ALL`, in `name()` and in `from_tag()`; a new field in
+`Text` and in `in_lang()`, a new parameter in `tr` and a new arm in `trf!`. After that, the compiler points to
+every text that still lacks the new version. The few `match`es on the current language in `src/ui.rs` (the plural
+of "devices", "painted") and `leds()` in `src/i18n.rs` (it compares with Spanish) must be checked by hand, because
+the compiler will not flag them. The `Comment[...]` lines in `src/autostart.rs`, the installer (`[Languages]` in
+`packaging/windows/nexrgb.iss`), the macOS `*.lproj` folders with `CFBundleLocalizations` in `Info.plist`, and the
+`Comment[...]` line of `packaging/linux/nexrgb.desktop` are separate and the compiler does not report them.
+
+On Linux the `LANGUAGE` variable is read before the locale, so it wins even when the locale is `C`.
 
 ## Chosen values
 
