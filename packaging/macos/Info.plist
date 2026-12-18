@@ -10,11 +10,13 @@
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>@VERSAO@</string>
   <key>CFBundleVersion</key><string>@VERSAO@</string>
-  <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key>
+  <array><string>en</string><string>pt-BR</string><string>es</string></array>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
-  <!-- O Qt que vem no OpenRGB 1.1 foi compilado para o macOS 15. -->
+  <!-- The Qt that ships with OpenRGB 1.1 was built for macOS 15. -->
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSAudioCaptureUsageDescription</key><string>Para os efeitos de luz que acompanham o som do computador.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>For the light effects that follow your computer's sound.</string>
 </dict>
 </plist>

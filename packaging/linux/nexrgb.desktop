@@ -2,7 +2,9 @@
 Type=Application
 Version=1.0
 Name=NexRGB
-Comment=Controle das luzes do PC
+Comment=Control your PC's lights
+Comment[pt]=Controle das luzes do PC
+Comment[es]=Control de las luces del PC
 Exec=nexrgb
 Icon=nexrgb
 Terminal=false

@@ -1,4 +1,4 @@
-﻿; Instalador do Windows (Inno Setup 6). Chamado por instalador.ps1, que define Versao e Origem.
+﻿; Windows installer (Inno Setup 6). Called by instalador.ps1, which defines Versao and Origem.
 #ifndef Versao
   #error Use packaging\windows\instalador.ps1
 #endif
@@ -10,7 +10,7 @@ AppVersion={#Versao}
 VersionInfoVersion={#Versao}
 DefaultDirName={autopf}\NexRGB
 DisableProgramGroupPage=yes
-; Instala só para a pessoa, sem pedir administrador.
+; Installs for the current user only, without asking for administrator rights.
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -23,15 +23,23 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 RestartApplications=no
+ShowLanguageDialog=auto
 
 [Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[CustomMessages]
+en.OpenPawnIO=Open the PawnIO page (only for RAM and some motherboards)
+ptbr.OpenPawnIO=Abrir a página do PawnIO (só para memórias RAM e algumas placas-mãe)
+es.OpenPawnIO=Abrir la página de PawnIO (solo para memorias RAM y algunas placas base)
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [InstallDelete]
-; Ao atualizar, não mistura arquivos de duas versões do OpenRGB.
+; When updating, do not mix files from two OpenRGB versions.
 Type: filesandordirs; Name: "{app}\OpenRGB"
 
 [Files]
@@ -42,9 +50,9 @@ Name: "{autoprograms}\NexRGB"; Filename: "{app}\NexRGB.exe"; IconFilename: "{app
 Name: "{autodesktop}\NexRGB"; Filename: "{app}\NexRGB.exe"; IconFilename: "{app}\nexrgb.ico"; Tasks: desktopicon
 
 [Registry]
-; O início automático é ligado pelo próprio NexRGB; aqui só garante que ele saia junto na desinstalação.
+; Autostart is turned on by NexRGB itself; this only makes sure the entry is removed on uninstall.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "NexRGB"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
 Filename: "{app}\NexRGB.exe"; Description: "{cm:LaunchProgram,NexRGB}"; Flags: nowait postinstall skipifsilent
-Filename: "https://pawnio.eu"; Description: "Abrir a página do PawnIO (só para memórias RAM e algumas placas-mãe)"; Flags: shellexec nowait postinstall skipifsilent unchecked
+Filename: "https://pawnio.eu"; Description: "{cm:OpenPawnIO}"; Flags: shellexec nowait postinstall skipifsilent unchecked
