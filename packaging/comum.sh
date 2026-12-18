@@ -1,11 +1,11 @@
-# Partes comuns dos pacotes de Linux e macOS. Usado com `source`, a partir da pasta do Cargo.toml.
+# Parts shared by the Linux and macOS packages. Used with `source`, from the folder that holds Cargo.toml.
 set -euo pipefail
 source packaging/versoes.env
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
 
-# baixar <url> <arquivo> <sha256>: guarda em target/baixados e confere sempre.
+# baixar <url> <file> <sha256>: saves it in target/baixados and always verifies it.
 baixar() {
   local file="target/baixados/$2"
   mkdir -p target/baixados

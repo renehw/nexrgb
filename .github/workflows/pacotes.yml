@@ -1,7 +1,7 @@
-# Gera os pacotes dos três sistemas.
-# - À mão: aba Actions > Pacotes > Run workflow. Os arquivos ficam no fim da página da execução.
-# - Em uma tag como v0.1.0: também cria um rascunho de lançamento com os arquivos.
-#   O "Lançar versão" (lancar.yml) cria a tag e inicia este aqui; enviar a tag à mão também funciona.
+# Builds the packages for the three systems.
+# - By hand: Actions tab > Pacotes > Run workflow. The files are at the bottom of the run page.
+# - On a tag such as v0.1.0: also creates a draft release with the files.
+#   "Lançar versão" (lancar.yml) creates the tag and starts this one; pushing the tag by hand also works.
 name: Pacotes
 
 on:
@@ -119,7 +119,7 @@ jobs:
         run: |
           mkdir saida
           find pacotes -type f \( -name '*.AppImage' -o -name '*.exe' -o -name '*.dmg' \) -exec mv {} saida/ \;
-          # A GPL pede que o código-fonte do OpenRGB embutido acompanhe os pacotes.
+          # The GPL requires the source code of the bundled OpenRGB to accompany the packages.
           source packaging/versoes.env
           git clone -q --depth 1 --branch "$OPENRGB_TAG" "$OPENRGB_FONTE" openrgb
           [[ $(git -C openrgb rev-parse HEAD) == "$OPENRGB_COMMIT" ]] || { echo "::error::O código do OpenRGB mudou"; exit 1; }

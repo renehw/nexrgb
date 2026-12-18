@@ -1,6 +1,6 @@
-# Lança uma versão nova com um clique: aba Actions > Lançar versão > Run workflow.
-# Sobe a versão no Cargo.toml e no Cargo.lock, envia o commit e a tag, e inicia o Pacotes na tag.
-# O Pacotes gera os arquivos e cria o rascunho de lançamento. Publicar continua sendo à mão.
+# Releases a new version with one click: Actions tab > Lançar versão > Run workflow.
+# Bumps the version in Cargo.toml and Cargo.lock, pushes the commit and the tag, and starts Pacotes on the tag.
+# Pacotes builds the files and creates the draft release. Publishing is still done by hand.
 name: Lançar versão
 
 on:
@@ -25,8 +25,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write # commit e tag
-      actions: write # iniciar o Pacotes
+      contents: write # commit and tag
+      actions: write # start Pacotes
     steps:
       - uses: actions/checkout@v7
         with:
@@ -60,9 +60,9 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m "Versão $NOVA" Cargo.toml Cargo.lock
           git tag "v$NOVA"
-          # Os dois juntos ou nenhum: se a main andou nesse meio-tempo, nada é enviado.
+          # Both together or neither: if main moved in the meantime, nothing is pushed.
           git push --atomic origin HEAD:refs/heads/main "refs/tags/v$NOVA"
-      # Uma tag enviada com o token do Actions não dispara outros workflows; por isso o início é explícito.
+      # A tag pushed with the Actions token does not trigger other workflows, hence the explicit start.
       - name: Iniciar o Pacotes
         env:
           GH_TOKEN: ${{ github.token }}
