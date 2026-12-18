@@ -56,14 +56,14 @@ xattr -dr com.apple.quarantine /Applications/NexRGB.app
 
 | | Linux | Windows | macOS |
 |---|---|---|---|
-| Pacote | testado em uma caixa com Ubuntu 24.04 | instalador testado só em um simulador (Wine) | nunca foi gerado nem aberto |
-| OpenRGB embutido | abre, recebe as cores e fecha junto | abre no Wine; conexão não testada | não confirmado |
+| Pacote | testado no CachyOS (KDE, Wayland) e em uma caixa com Ubuntu 24.04 | instala e abre em uma máquina do GitHub (Windows Server 2025) | gerado e aberto em Macs do GitHub (chip Apple e Intel); instalar pelo .dmg não foi testado |
+| OpenRGB embutido | testado com LEDs reais | abre; conexão com LEDs não testada | não confirmado |
 | Uso do processador | testado | não confirmado em um Windows real | não confirmado |
 | Bandeja do sistema | testado | não confirmado | não confirmado |
 | Temperatura | testado | falta em muitos PCs; às vezes exige abrir como administrador | não confirmado |
 | Efeitos de som | usa o comando `parec` | não confirmado | não confirmado |
 
-O envio de cores foi testado só com aparelhos simulados, no Linux. Sem leitura de temperatura, o efeito
+O envio de cores foi confirmado em LEDs reais só no Linux. Sem leitura de temperatura, o efeito
 Temperatura acompanha o uso do processador.
 
 ## Gerar os pacotes
