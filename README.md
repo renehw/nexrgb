@@ -76,9 +76,12 @@ The file `.github/workflows/pacotes.yml` builds everything on GitHub machines, w
 Windows PC. The repository must have **this folder** (the one with `Cargo.toml`) as its root.
 
 - **To test:** Actions tab > Pacotes > Run workflow. The files are at the bottom of the run's page.
-- **To release:** set `version` in `Cargo.toml` and run `cargo build` to update `Cargo.lock`. Push both, then
-  push the tag with the same number (`git tag v0.1.0 && git push origin v0.1.0`). This creates a draft release
-  with the four packages and the OpenRGB source code, which only becomes public when you publish it.
+- **To release:** Actions tab > Lançar versão (release a version) > Run workflow, and choose which part of the
+  version goes up (`patch`, `minor` or `major`). It updates `Cargo.toml` and `Cargo.lock` on `main`, pushes the
+  tag and starts Pacotes on it. This creates a draft release with the four packages and the OpenRGB source code,
+  which only becomes public when you publish it.
+- **To release by hand:** set `version` in `Cargo.toml`, run `cargo build` to update `Cargo.lock` and push both.
+  Then push the tag with the same number (for example, `git tag v1.2.3 && git push origin v1.2.3`).
 
 ### One at a time, on your computer
 

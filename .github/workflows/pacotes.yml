@@ -1,6 +1,7 @@
 # Gera os pacotes dos três sistemas.
 # - À mão: aba Actions > Pacotes > Run workflow. Os arquivos ficam no fim da página da execução.
-# - Ao enviar uma tag como v0.1.0: também cria um rascunho de lançamento com os arquivos.
+# - Em uma tag como v0.1.0: também cria um rascunho de lançamento com os arquivos.
+#   O "Lançar versão" (lancar.yml) cria a tag e inicia este aqui; enviar a tag à mão também funciona.
 name: Pacotes
 
 on:
