@@ -1,8 +1,9 @@
-//! O OpenRGB que vem dentro do pacote do NexRGB e, no Linux, a permissão para ele alcançar as luzes.
+//! The OpenRGB that ships inside the NexRGB package and, on Linux, the permission for it to reach
+//! the lights.
 
 use std::path::PathBuf;
 
-/// Onde cada pacote guarda o OpenRGB, a partir da pasta do programa.
+/// Where each package keeps OpenRGB, relative to the program's folder.
 #[cfg(target_os = "linux")]
 const PLACES: &[&str] = &["../lib/nexrgb/openrgb/bin/OpenRGB"];
 #[cfg(windows)]
@@ -14,13 +15,14 @@ const PLACES: &[&str] = &[
     "OpenRGB/OpenRGB.app/Contents/MacOS/OpenRGB",
 ];
 
+/// Returns the path of the OpenRGB bundled with this package, if there is one.
 pub fn openrgb() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let here = exe.parent()?;
     PLACES.iter().map(|p| here.join(p)).find(|p| p.is_file())
 }
 
-/// Variáveis que o AppImage do NexRGB cria e que não dizem respeito ao OpenRGB.
+/// Variables that the NexRGB AppImage creates and that have nothing to do with OpenRGB.
 pub const APPIMAGE_VARS: [&str; 4] = ["APPDIR", "APPIMAGE", "ARGV0", "OWD"];
 
 #[cfg(target_os = "linux")]
@@ -28,6 +30,7 @@ pub use linux::{allow, needs_permission};
 
 #[cfg(target_os = "linux")]
 mod linux {
+    use crate::i18n::{Message, Text};
     use std::io::Write;
     use std::path::Path;
     use std::process::{Command, Stdio};
@@ -40,8 +43,9 @@ mod linux {
         "/lib/udev/rules.d",
     ];
 
-    /// O mesmo que os pacotes oficiais do OpenRGB instalam: as regras e o módulo das memórias.
-    /// As regras chegam pela entrada padrão: o administrador não enxerga dentro de um AppImage montado.
+    /// The same as the official OpenRGB packages install: the rules and the module for the memory
+    /// sticks. The rules arrive through standard input: the administrator cannot see inside a
+    /// mounted AppImage.
     const INSTALL: &str = "set -e
 mkdir -p /etc/udev/rules.d /etc/modules-load.d
 cat > /etc/udev/rules.d/60-openrgb.rules
@@ -51,7 +55,10 @@ modprobe i2c-dev || true
 udevadm control --reload-rules
 udevadm trigger";
 
-    /// Só vale para o OpenRGB embutido: o instalado pelo sistema já traz as regras.
+    /// Returns whether the bundled OpenRGB still needs the permission.
+    ///
+    /// It only matters for the bundled OpenRGB: the one installed by the system already brings the
+    /// rules.
     pub fn needs_permission() -> bool {
         super::openrgb().is_some() && !has_rules(&FOLDERS.map(Path::new))
     }
@@ -67,44 +74,62 @@ udevadm trigger";
             })
     }
 
-    /// Pede a senha de administrador pela janela do sistema e instala as regras. Bloqueia até a resposta.
-    pub fn allow() -> Result<(), String> {
-        let mut cmd =
-            Command::new(super::openrgb().ok_or("o OpenRGB embutido não foi encontrado")?);
+    /// Asks for the administrator password through the system's window and installs the rules.
+    /// Blocks until the answer.
+    pub fn allow() -> Result<(), Message> {
+        let mut cmd = Command::new(super::openrgb().ok_or(Text::new(
+            "the bundled OpenRGB was not found",
+            "o OpenRGB embutido não foi encontrado",
+            "no se encontró el OpenRGB incluido",
+        ))?);
         super::APPIMAGE_VARS
             .iter()
             .for_each(|v| _ = cmd.env_remove(v));
         let out = cmd
             .arg("--print-udev-rules")
             .stdin(Stdio::null())
-            .output()
-            .map_err(|e| e.to_string())?;
-        let rules = rules(&String::from_utf8_lossy(&out.stdout))
-            .ok_or("o OpenRGB não informou as regras de acesso")?;
+            .output()?;
+        let rules = rules(&String::from_utf8_lossy(&out.stdout)).ok_or(Text::new(
+            "OpenRGB did not provide the access rules",
+            "o OpenRGB não informou as regras de acesso",
+            "OpenRGB no informó las reglas de acceso",
+        ))?;
         let mut child = Command::new("pkexec")
             .args(["/bin/sh", "-c", INSTALL])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()
             .map_err(|e| match e.kind() {
-                std::io::ErrorKind::NotFound => {
-                    "falta o programa pkexec (pacote polkit)".to_string()
-                }
-                _ => e.to_string(),
+                std::io::ErrorKind::NotFound => Message::from(Text::new(
+                    "the pkexec program is missing (polkit package)",
+                    "falta o programa pkexec (pacote polkit)",
+                    "falta el programa pkexec (paquete polkit)",
+                )),
+                _ => e.into(),
             })?;
-        // Se a pessoa cancelar, a escrita falha; o que explica o motivo é o código de saída.
+        // If the user cancels, the write fails; what explains the reason is the exit code.
         let sent = child
             .stdin
             .take()
             .map(|mut i| i.write_all(rules.as_bytes()));
-        match child.wait().map_err(|e| e.to_string())?.code() {
-            Some(0) => sent.unwrap_or(Ok(())).map_err(|e| e.to_string()),
-            Some(126 | 127) => Err("a autorização foi cancelada ou negada".into()),
-            _ => Err("o sistema recusou a instalação das regras".into()),
+        match child.wait()?.code() {
+            Some(0) => Ok(sent.unwrap_or(Ok(()))?),
+            Some(126 | 127) => Err(Text::new(
+                "the authorization was canceled or denied",
+                "a autorização foi cancelada ou negada",
+                "la autorización fue cancelada o denegada",
+            )
+            .into()),
+            _ => Err(Text::new(
+                "the system refused to install the rules",
+                "o sistema recusou a instalação das regras",
+                "el sistema rechazó la instalación de las reglas",
+            )
+            .into()),
         }
     }
 
-    /// Só as regras, sem mensagens que o OpenRGB escreva antes delas.
+    /// Returns only the rules, without any messages that OpenRGB writes before them.
     pub fn rules(text: &str) -> Option<String> {
         let start = text.find("#--")?;
         let rules = &text[start..];
@@ -142,7 +167,7 @@ mod tests {
         assert_eq!(rules("#--- erro"), None);
     }
 
-    /// Instala de verdade em /etc: só em uma caixa descartável, como administrador.
+    /// Really installs into `/etc`: only in a disposable sandbox, as administrator.
     #[test]
     #[ignore]
     fn instala_as_regras_na_caixa() {

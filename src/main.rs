@@ -1,12 +1,13 @@
-//! NexRGB: controle de LEDs do PC, sem conta e sem internet.
+//! NexRGB: PC LED control, with no account and no internet.
 
-// No Windows, sem uma janela preta de terminal atrás do programa.
+// On Windows, no black terminal window behind the program.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod autostart;
 mod bundle;
 mod effects;
 mod engine;
+mod i18n;
 mod model;
 mod openrgb;
 mod sensors;
@@ -15,10 +16,13 @@ mod tray;
 mod ui;
 
 use eframe::egui;
+use i18n::{tr, trf};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 fn main() -> eframe::Result {
+    // Before anything can print: only the language is taken from this first read.
+    i18n::set(model::Project::load().language);
     let mut shot = None;
     let mut view = ui::View::Map;
     let mut port = engine::DEFAULT_PORT;
@@ -28,7 +32,14 @@ fn main() -> eframe::Result {
         match a.as_str() {
             "--screenshot" => {
                 let Some(f) = args.next() else {
-                    eprintln!("uso: nexrgb --screenshot <arquivo.png>");
+                    eprintln!(
+                        "{}",
+                        tr(
+                            "usage: nexrgb --screenshot <file.png>",
+                            "uso: nexrgb --screenshot <arquivo.png>",
+                            "uso: nexrgb --screenshot <archivo.png>"
+                        )
+                    );
                     std::process::exit(2);
                 };
                 shot = Some(std::path::PathBuf::from(f));
@@ -36,11 +47,18 @@ fn main() -> eframe::Result {
             "--tela" => view = args.next().map(|n| ui::View::from_name(&n)).unwrap_or(view),
             autostart::LOGIN_ARG => login = true,
             "--porta" => port = args.next().and_then(|p| p.parse().ok()).unwrap_or(port),
-            _ => eprintln!("opção desconhecida: {a}"),
+            _ => eprintln!(
+                "{}",
+                trf!(
+                    "unknown option: {a}",
+                    "opção desconhecida: {a}",
+                    "opción desconocida: {a}"
+                )
+            ),
         }
     }
 
-    // O modo de foto não mexe nas luzes, então pode rodar ao lado de uma cópia aberta.
+    // Screenshot mode does not touch the lights, so it can run next to an open copy.
     let (mut only, mut reconnect) = (None, false);
     if shot.is_none()
         && let Some(dir) = single::dir()
@@ -52,18 +70,30 @@ fn main() -> eframe::Result {
             }) => (only, reconnect) = (Some(o), r),
             Ok(single::Claim::AlreadyOpen) => return Ok(()),
             Err(e) => {
-                eprintln!("não consegui abrir: {e}");
+                eprintln!(
+                    "{}",
+                    trf!(
+                        "couldn't start: {e}",
+                        "não consegui abrir: {e}",
+                        "no pude abrir el programa: {e}"
+                    )
+                );
                 std::process::exit(1);
             }
         }
     }
+    // Read the project only now. Taking over from an open copy can wait while it saves and exits,
+    // so a copy read before the claim would be stale and would overwrite that last save. The
+    // language is set again because the other copy may have changed it meanwhile.
+    let project = model::Project::load();
+    i18n::set(project.language);
     let photo = shot.is_some();
     if photo {
-        // No Wayland, uma janela coberta ou com a tela bloqueada para de desenhar e a
-        // foto nunca sai. Pelo X11 (XWayland) ela sai sempre.
+        // On Wayland, a covered window, or one on a locked screen, stops drawing and the screenshot
+        // never comes out. Through X11 (XWayland) it always does.
         #[cfg(target_os = "linux")]
         if std::env::var_os("DISPLAY").is_some_and(|d| !d.is_empty()) {
-            // SAFETY: ainda não existe nenhuma outra thread neste ponto.
+            // SAFETY: no other thread exists yet at this point.
             unsafe {
                 std::env::remove_var("WAYLAND_DISPLAY");
                 std::env::remove_var("WAYLAND_SOCKET");
@@ -77,6 +107,7 @@ fn main() -> eframe::Result {
         login,
         reconnect,
         only,
+        project,
     })));
     let window = || {
         let app = app.clone();
@@ -112,7 +143,7 @@ fn options(photo: bool) -> eframe::NativeOptions {
         .with_app_id("nexrgb")
         .with_icon(
             eframe::icon_data::from_png_bytes(include_bytes!("../packaging/nexrgb.png"))
-                .expect("ícone válido"),
+                .expect("valid icon"),
         )
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([1000.0, 640.0]);

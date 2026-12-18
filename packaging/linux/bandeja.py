@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Uma bandeja de mentira para o testar.sh.
+"""A fake system tray for testar.sh.
 
-  bandeja.py servir          faz o papel do painel do sistema
-  bandeja.py clicar          clica no ícone do NexRGB
-  bandeja.py menu <texto>    escolhe um item do menu do ícone
+  bandeja.py servir          plays the role of the system panel
+  bandeja.py clicar          clicks the NexRGB icon
+  bandeja.py menu <text>     picks an item from the icon's menu
 """
 import sys
 from gi.repository import Gio, GLib

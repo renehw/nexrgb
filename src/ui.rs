@@ -1,11 +1,12 @@
-//! Telas do programa.
+//! The program's screens.
 
 use crate::autostart;
 use crate::effects::{EFFECTS, EffectCfg, Group, hsv, info};
 use crate::engine::{self, Cmd, Handle, Status};
+use crate::i18n::{self, Lang, Message, Text, leds, tr, trf};
 use crate::model::{
-    Cell, Device, Kind, MAP_H, MAP_W, Project, Rgb, Scene, Shape as ZoneShape, ZoneCfg, key_label,
-    load_known_devices, sample_devices, zone_cells,
+    Cell, Device, Kind, MAP_H, MAP_W, NO_CONFIG_DIR, Project, Rgb, Scene, Shape as ZoneShape,
+    ZoneCfg, key_label, load_known_devices, sample_devices, zone_cells,
 };
 use crate::sensors::Readings;
 use crate::single::Reply;
@@ -36,16 +37,31 @@ const ON_ACCENT: Color32 = Color32::from_rgb(38, 24, 8);
 const GOOD: Color32 = Color32::from_rgb(112, 214, 148);
 const BAD: Color32 = Color32::from_rgb(255, 128, 118);
 
-const PALETTES: &[(&str, &[Rgb])] = &[
+const PALETTES: &[(Text, &[Rgb])] = &[
     (
-        "Pôr do sol",
+        Text::new("Sunset", "Pôr do sol", "Atardecer"),
         &[[255, 60, 120], [255, 170, 50], [90, 60, 255]],
     ),
-    ("Gelo", &[[20, 60, 160], [90, 200, 255], [230, 250, 255]]),
-    ("Floresta", &[[10, 70, 40], [60, 200, 90], [210, 230, 90]]),
-    ("Neon", &[[255, 0, 140], [0, 240, 255], [140, 0, 255]]),
-    ("Brasa", &[[120, 10, 0], [255, 80, 0], [255, 220, 90]]),
-    ("Doce", &[[255, 130, 190], [150, 190, 255], [180, 255, 210]]),
+    (
+        Text::new("Ice", "Gelo", "Hielo"),
+        &[[20, 60, 160], [90, 200, 255], [230, 250, 255]],
+    ),
+    (
+        Text::new("Forest", "Floresta", "Bosque"),
+        &[[10, 70, 40], [60, 200, 90], [210, 230, 90]],
+    ),
+    (
+        Text::new("Neon", "Neon", "Neón"),
+        &[[255, 0, 140], [0, 240, 255], [140, 0, 255]],
+    ),
+    (
+        Text::new("Embers", "Brasa", "Brasas"),
+        &[[120, 10, 0], [255, 80, 0], [255, 220, 90]],
+    ),
+    (
+        Text::new("Candy", "Doce", "Dulce"),
+        &[[255, 130, 190], [150, 190, 255], [180, 255, 210]],
+    ),
 ];
 
 const QUICK: &[Rgb] = &[
@@ -73,19 +89,49 @@ pub enum View {
 }
 
 impl View {
-    const ALL: [(View, &'static str, &'static str); 6] = [
-        (View::Map, "Mapa", "mapa"),
-        (View::Effects, "Efeitos", "efeitos"),
-        (View::Devices, "Aparelhos", "aparelhos"),
-        (View::Paint, "Pintar LEDs", "pintar"),
-        (View::Scenes, "Cenas", "cenas"),
-        (View::Settings, "Ajustes", "ajustes"),
+    /// The view, its name on screen and its name on the command line (`--tela`), which
+    /// never changes with the language.
+    const ALL: [(View, Text, &'static str); 6] = [
+        (View::Map, Text::new("Map", "Mapa", "Mapa"), "mapa"),
+        (
+            View::Effects,
+            Text::new("Effects", "Efeitos", "Efectos"),
+            "efeitos",
+        ),
+        (
+            View::Devices,
+            Text::new("Devices", "Aparelhos", "Dispositivos"),
+            "aparelhos",
+        ),
+        (
+            View::Paint,
+            Text::new("Paint LEDs", "Pintar LEDs", "Pintar LED"),
+            "pintar",
+        ),
+        (
+            View::Scenes,
+            Text::new("Scenes", "Cenas", "Escenas"),
+            "cenas",
+        ),
+        (
+            View::Settings,
+            Text::new("Settings", "Ajustes", "Ajustes"),
+            "ajustes",
+        ),
     ];
+    /// Returns the view with the given command-line name; an unknown name gives the map.
     pub fn from_name(n: &str) -> Self {
         Self::ALL
             .iter()
             .find(|v| v.2 == n)
             .map_or(View::Map, |v| v.0)
+    }
+    /// The name on screen, in the current language.
+    fn title(self) -> &'static str {
+        Self::ALL
+            .iter()
+            .find(|v| v.0 == self)
+            .map_or("", |v| v.1.get())
     }
 }
 
@@ -100,28 +146,34 @@ struct Shot {
     path: PathBuf,
     frames: u32,
     began: Instant,
-    /// 0 esperando, 1 salvo, 2 falhou.
+    /// 0 waiting, 1 saved, 2 failed.
     state: Arc<AtomicU8>,
 }
 
-/// Como o programa foi aberto.
+/// How the program was opened.
 pub struct Opening {
+    /// File to save a screenshot of the window to. When set, nothing is connected and the program
+    /// closes once the image is saved.
     pub shot: Option<PathBuf>,
     pub view: View,
+    /// Port of the OpenRGB server.
     pub port: u16,
-    /// Aberto pelo sistema, ao ligar o computador.
+    /// Opened by the system, when the computer starts.
     pub login: bool,
-    /// Assumiu o lugar de uma cópia que controlava as luzes.
+    /// Took the place of a copy that was controlling the lights.
     pub reconnect: bool,
+    /// Keeps this the only open copy and listens for other copies being opened.
     pub only: Option<crate::single::Only>,
+    /// The saved settings, already read.
+    pub project: Project,
 }
 
-/// O que a tela de ajustes mostra sobre abrir junto com o computador.
+/// What the settings screen shows about starting with the computer.
 struct Startup {
     dir: Option<PathBuf>,
     on: bool,
     rivals: Vec<String>,
-    error: Option<String>,
+    error: Option<Message>,
     read_at: Instant,
 }
 
@@ -151,26 +203,26 @@ impl Startup {
             Some(d) => autostart::this_program()
                 .and_then(|exe| autostart::set(d, &exe, on))
                 .err(),
-            None => Some("pasta de configuração não encontrada".into()),
+            None => Some(NO_CONFIG_DIR.into()),
         };
         self.read();
     }
 }
 
-/// A permissão para alcançar as luzes, que no Linux um AppImage não consegue instalar sozinho.
+/// The permission to reach the lights, which on Linux an AppImage cannot install on its own.
 #[cfg(target_os = "linux")]
 #[derive(Default)]
 struct Permission {
     missing: bool,
-    asking: Option<std::thread::JoinHandle<Result<(), String>>>,
-    error: Option<String>,
+    asking: Option<std::thread::JoinHandle<Result<(), Message>>>,
+    error: Option<Message>,
 }
 
 pub struct App {
     engine: Handle,
     tx: Sender<Cmd>,
     thread: Option<std::thread::JoinHandle<()>>,
-    // Cópia do que o motor publicou, renovada a cada quadro.
+    // Copy of what the engine published, renewed every frame.
     devices: Arc<Vec<Device>>,
     frame: Vec<Vec<Rgb>>,
     status: Status,
@@ -179,12 +231,12 @@ pub struct App {
     project: Project,
     saved: Project,
     save_at: Instant,
-    save_error: Option<String>,
+    save_error: Option<Message>,
     history: Vec<crate::model::Look>,
     settled: crate::model::Look,
     real_devices: bool,
     view: View,
-    /// (aparelho, zona) escolhida no mapa.
+    /// (device, zone) chosen on the map.
     selected: Option<(usize, usize)>,
     paint_dev: usize,
     tool: Tool,
@@ -199,16 +251,17 @@ pub struct App {
     startup: Startup,
     #[cfg(target_os = "linux")]
     permission: Permission,
-    /// Falta tirar a janela da frente (abertura discreta, ao ligar o computador).
+    /// The window still has to be moved out of the way (discreet start, when the computer starts).
     tuck_away: bool,
     inbox: Inbox,
     tray: Option<Tray>,
-    /// A janela está fechando para valer, não só indo para a bandeja.
+    /// The window is really closing, not just going to the tray.
     quitting: bool,
 }
 
 impl App {
-    /// Começa a controlar as luzes. A janela vem depois, com `attach`.
+    /// Creates the app and starts controlling the lights. The window comes later, with
+    /// [`Self::attach`].
     pub fn new(open: Opening) -> Self {
         let Opening {
             shot,
@@ -217,8 +270,8 @@ impl App {
             login,
             reconnect,
             only,
+            mut project,
         } = open;
-        let mut project = Project::load();
         let known = load_known_devices();
         let real_devices = known.is_some();
         let devices = known.unwrap_or_else(sample_devices);
@@ -249,7 +302,7 @@ impl App {
                 },
             );
         }
-        // Nos outros sistemas o ícone precisa da janela já aberta.
+        // On the other systems the icon needs the window to be already open.
         #[cfg(target_os = "linux")]
         let tray = if shot.is_none() {
             Tray::new(inbox.clone())
@@ -263,7 +316,14 @@ impl App {
             && let (Some(d), Ok(exe)) = (&dir, autostart::this_program())
             && let Err(e) = autostart::heal(d, &exe)
         {
-            eprintln!("não consegui atualizar o início automático: {e}");
+            eprintln!(
+                "{}",
+                trf!(
+                    "couldn't update the automatic start: {e}",
+                    "não consegui atualizar o início automático: {e}",
+                    "no pude actualizar el inicio automático: {e}"
+                )
+            );
         }
         let paint_dev = devices
             .iter()
@@ -315,10 +375,10 @@ impl App {
         }
     }
 
-    /// Uma janela nova passa a mostrar o programa.
+    /// Attaches a new window, which starts showing the program.
     pub fn attach(&mut self, ctx: &egui::Context) {
         theme(ctx);
-        // As imagens pertenciam à janela anterior.
+        // The images belonged to the previous window.
         self.thumbs.clear();
         self.map_tex = None;
         self.inbox.attach(Some(ctx.clone()));
@@ -328,18 +388,19 @@ impl App {
         }
     }
 
-    /// Fechar a janela deixa o programa na bandeja?
+    /// Returns whether closing the window leaves the program in the tray.
     fn stays_in_tray(&self) -> bool {
         self.shot.is_none()
             && self.project.close_to_tray
             && self.tray.as_ref().is_some_and(Tray::ready)
     }
 
-    /// Aberto pelo sistema: dá para ir direto para a bandeja, sem mostrar a janela?
+    /// Returns whether the program was opened by the system and can go straight to the tray,
+    /// without showing the window.
     #[cfg(target_os = "linux")]
     pub fn starts_in_tray(&mut self) -> bool {
         let quiet = self.tuck_away && self.project.start_minimized && self.project.close_to_tray;
-        // Menos que o tempo que outra cópia espera por resposta.
+        // Less than the time another copy waits for an answer.
         let ok = quiet
             && self
                 .tray
@@ -349,10 +410,10 @@ impl App {
         ok
     }
 
-    /// Sem janela: espera na bandeja. Devolve falso quando é para encerrar o programa.
+    /// Waits in the tray, without a window. Returns `false` when the program should exit.
     ///
-    /// No Wayland um programa não consegue esconder a própria janela nem trazê-la de volta, então
-    /// no Linux ela fecha de verdade e outra é criada depois.
+    /// On Wayland a program can neither hide its own window nor bring it back, so on Linux the
+    /// window really closes and another one is created later.
     #[cfg(target_os = "linux")]
     pub fn rest_in_tray(&mut self) -> bool {
         if self.quitting {
@@ -371,7 +432,7 @@ impl App {
         }
     }
 
-    /// Devolve as luzes e fecha o OpenRGB.
+    /// Gives the lights back and closes OpenRGB.
     pub fn finish(&mut self) {
         self.save_if_changed();
         let _ = self.tx.send(Cmd::Quit);
@@ -403,7 +464,7 @@ impl App {
         if *self.engine.lock().project != self.project {
             self.engine.lock().project = Arc::new(self.project.clone());
         }
-        // Um passo de "desfazer" por gesto: espera soltar o mouse.
+        // One "undo" step per gesture: wait for the mouse to be released.
         let busy = ctx.input(|i| i.pointer.any_down());
         if !busy && self.project.look != self.settled {
             self.history.push(std::mem::replace(
@@ -452,7 +513,7 @@ impl App {
         rgb(c)
     }
 
-    // ---------- moldura ----------
+    // ---------- frame ----------
 
     fn nav(&mut self, ui: &mut Ui) {
         ui.add_space(18.0);
@@ -469,6 +530,7 @@ impl App {
         });
         ui.add_space(20.0);
         for (v, name, _) in View::ALL {
+            let name = name.get();
             let on = self.view == v;
             let (r, resp) =
                 ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
@@ -498,15 +560,25 @@ impl App {
             ui.add_space(12.0);
             if self.readings.has_temp {
                 ui.label(
-                    RichText::new(format!("Temperatura  {:.0} °C", self.readings.temp))
-                        .size(12.5)
-                        .color(DIM),
+                    RichText::new(trf!(
+                        "Temperature  {t:.0} °C",
+                        "Temperatura  {t:.0} °C",
+                        "Temperatura  {t:.0} °C",
+                        t = self.readings.temp
+                    ))
+                    .size(12.5)
+                    .color(DIM),
                 );
             }
             ui.label(
-                RichText::new(format!("Processador  {:.0}%", self.readings.cpu * 100.0))
-                    .size(12.5)
-                    .color(DIM),
+                RichText::new(trf!(
+                    "CPU  {c:.0}%",
+                    "Processador  {c:.0}%",
+                    "Procesador  {c:.0}%",
+                    c = self.readings.cpu * 100.0
+                ))
+                .size(12.5)
+                .color(DIM),
             );
         });
     }
@@ -514,51 +586,73 @@ impl App {
     fn top(&mut self, ui: &mut Ui) {
         ui.horizontal_centered(|ui| {
             let (dot, text) = match &self.status {
-                Status::Off => (DIM, "Só na tela".to_string()),
-                Status::Starting => (ACCENT, "Procurando as luzes…".to_string()),
-                Status::On => (GOOD, format!("Controlando {} aparelhos", self.controlled())),
-                Status::Failed(_) => (BAD, "Não conectado".to_string()),
+                Status::Off => (
+                    DIM,
+                    tr("Display only", "Só na tela", "Solo en pantalla").into(),
+                ),
+                Status::Starting => (
+                    ACCENT,
+                    tr(
+                        "Looking for the lights…",
+                        "Procurando as luzes…",
+                        "Buscando las luces…",
+                    )
+                    .into(),
+                ),
+                Status::On => (GOOD, self.controlling_text()),
+                Status::Failed(_) => (
+                    BAD,
+                    tr("Not connected", "Não conectado", "No conectado").into(),
+                ),
             };
             let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
             ui.painter().circle_filled(r.center(), 4.5, dot);
             ui.label(RichText::new(text).color(TEXT));
             match self.status {
                 Status::Off | Status::Failed(_) => {
-                    if primary(ui, "Conectar às luzes").clicked() {
+                    if primary(ui, i18n::CONNECT.get()).clicked() {
                         let _ = self.tx.send(Cmd::Connect);
                     }
                 }
                 Status::Starting => {
                     ui.spinner();
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button(tr("Cancel", "Cancelar", "Cancelar")).clicked() {
                         let _ = self.tx.send(Cmd::Disconnect);
                     }
                 }
                 Status::On => {
-                    if ui.button("Desconectar").clicked() {
+                    if ui
+                        .button(tr("Disconnect", "Desconectar", "Desconectar"))
+                        .clicked()
+                    {
                         let _ = self.tx.send(Cmd::Disconnect);
                     }
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let label = if self.project.lights_on {
-                    "Apagar tudo"
-                } else {
-                    "Acender"
-                };
+                let (off, on) = (
+                    tr("Turn all off", "Apagar tudo", "Apagar todo"),
+                    tr("Turn on", "Acender", "Encender"),
+                );
+                let label = if self.project.lights_on { off } else { on };
+                // The button keeps one width for both labels, so it does not jump when toggled.
+                let wide = [off, on]
+                    .map(|t| text_width(ui, t, 14.0) + 2.0 * ui.spacing().button_padding.x)
+                    .into_iter()
+                    .fold(100.0, f32::max);
                 if ui
-                    .add_sized([100.0, 30.0], egui::Button::new(label))
+                    .add_sized([wide, 30.0], egui::Button::new(label))
                     .clicked()
                 {
                     self.project.lights_on = !self.project.lights_on;
                 }
                 ui.add_space(10.0);
                 percent(ui, &mut self.project.brightness);
-                ui.label(RichText::new("Brilho geral").color(DIM));
+                ui.label(RichText::new(tr("Brightness", "Brilho geral", "Brillo")).color(DIM));
                 ui.add_space(10.0);
                 let can = !self.history.is_empty();
                 if ui
-                    .add_enabled(can, egui::Button::new("Desfazer"))
+                    .add_enabled(can, egui::Button::new(tr("Undo", "Desfazer", "Deshacer")))
                     .on_hover_text("Ctrl+Z")
                     .clicked()
                 {
@@ -566,6 +660,15 @@ impl App {
                 }
             });
         });
+    }
+
+    fn controlling_text(&self) -> String {
+        trf!(
+            "Controlling {c}",
+            "Controlando {c}",
+            "Controlando {c}",
+            c = devices_count(self.controlled())
+        )
     }
 
     fn controlled(&self) -> usize {
@@ -581,7 +684,7 @@ impl App {
             .count()
     }
 
-    // ---------- mapa ----------
+    // ---------- map ----------
 
     fn map_view(&mut self, ui: &mut Ui) {
         Panel::right("inspetor")
@@ -590,18 +693,25 @@ impl App {
             .frame(panel_frame())
             .show(ui, |ui| {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                    // Deixa a barra de rolagem fora do conteúdo.
+                    // Keeps the scroll bar outside the content.
                     ui.set_max_width(ui.available_width() - 8.0);
                     match self.selected {
                         Some((d, z)) if d < self.devices.len() => {
-                            if ui.link("Voltar ao efeito geral").clicked() {
+                            if ui
+                                .link(tr(
+                                    "Back to the general effect",
+                                    "Voltar ao efeito geral",
+                                    "Volver al efecto general",
+                                ))
+                                .clicked()
+                            {
                                 self.selected = None;
                             }
                             ui.add_space(6.0);
                             self.device_controls(ui, d, Some(z));
                         }
                         _ => {
-                            ui.heading("Efeito geral");
+                            ui.heading(tr("General effect", "Efeito geral", "Efecto general"));
                             ui.add_space(8.0);
                             effect_picker(ui, "efeito-geral", &mut self.project.look.effect);
                             effect_controls(ui, &mut self.project.look.effect);
@@ -611,9 +721,17 @@ impl App {
             });
         egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(Margin::same(20))).show(ui, |ui| {
             ui.horizontal(|ui| {
-                title(ui, "Mapa de luz", "Arraste cada aparelho para onde ele fica de verdade. O efeito atravessa todos juntos.");
+                title(
+                    ui,
+                    tr("Light map", "Mapa de luz", "Mapa de luz"),
+                    tr(
+                        "Drag each device to where it really sits. The effect sweeps across all of them together.",
+                        "Arraste cada aparelho para onde ele fica de verdade. O efeito atravessa todos juntos.",
+                        "Arrastra cada dispositivo al lugar donde está de verdad. El efecto los recorre todos a la vez.",
+                    ),
+                );
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    if ui.button("Reorganizar").clicked() {
+                    if ui.button(tr("Rearrange", "Reorganizar", "Reorganizar")).clicked() {
                         self.rearrange();
                     }
                 });
@@ -630,13 +748,19 @@ impl App {
             ui.add_space(8.0);
             let total: usize = self.devices.iter().map(|d| d.leds.len()).sum();
             ui.label(
-                RichText::new(format!("{} aparelhos, {total} LEDs. Clique em um aparelho para ajustar só ele.", self.visible().len()))
-                    .color(DIM),
+                RichText::new(trf!(
+                    "{d}, {l}. Click a device to adjust just that one.",
+                    "{d}, {l}. Clique em um aparelho para ajustar só ele.",
+                    "{d}, {l}. Haz clic en un dispositivo para ajustar solo ese.",
+                    d = devices_count(self.visible().len()),
+                    l = leds(total)
+                ))
+                .color(DIM),
             );
         });
     }
 
-    /// Recoloca tudo nas posições iniciais, preservando o que descreve os aparelhos.
+    /// Puts everything back in the initial positions, keeping what describes the devices.
     fn rearrange(&mut self) {
         let mut fresh = crate::model::Look::default();
         fresh.ensure(&self.devices);
@@ -655,10 +779,12 @@ impl App {
         if let Some(t) = self.permission.asking.take_if(|t| t.is_finished()) {
             self.permission.error = t
                 .join()
-                .unwrap_or_else(|_| Err("erro inesperado".into()))
+                .unwrap_or_else(|_| {
+                    Err(Text::new("unexpected error", "erro inesperado", "error inesperado").into())
+                })
                 .err();
             self.permission.missing = crate::bundle::needs_permission();
-            // Quem já tinha tentado conectar não precisa clicar de novo.
+            // Whoever had already tried to connect does not need to click again.
             if self.permission.error.is_none() && self.status != Status::Off {
                 let _ = self.tx.send(Cmd::Disconnect);
                 let _ = self.tx.send(Cmd::Connect);
@@ -669,18 +795,28 @@ impl App {
         }
         Frame::new().fill(CARD).corner_radius(8).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let msg = "Falta liberar o acesso às luzes neste computador. É uma vez só, e o sistema vai pedir a senha de administrador.";
+            let msg = tr(
+                "Access to the lights still needs to be allowed on this computer. You only need to do this once, and the system will ask for your administrator password.",
+                "Falta liberar o acesso às luzes neste computador. É uma vez só, e o sistema vai pedir a senha de administrador.",
+                "Falta permitir el acceso a las luces en este equipo. Solo se hace una vez, y el sistema te pedirá la contraseña de administrador.",
+            );
             ui.label(RichText::new(msg).color(ACCENT));
             if self.permission.asking.is_some() {
                 ui.spinner();
-                // Para perceber a resposta mesmo sem ninguém mexer na janela.
+                // To notice the answer even when nobody touches the window.
                 ui.ctx().request_repaint_after(Duration::from_millis(200));
-            } else if primary(ui, "Liberar acesso").clicked() {
+            } else if primary(ui, tr("Allow access", "Liberar acesso", "Permitir acceso")).clicked()
+            {
                 self.permission.error = None;
                 self.permission.asking = Some(std::thread::spawn(crate::bundle::allow));
             }
             if let Some(e) = &self.permission.error {
-                ui.label(RichText::new(format!("Não consegui liberar: {e}.")).color(BAD));
+                let msg = trf!(
+                    "Couldn't allow access: {e}.",
+                    "Não consegui liberar: {e}.",
+                    "No pude permitir el acceso: {e}."
+                );
+                ui.label(RichText::new(msg).color(BAD));
             }
         });
         ui.add_space(10.0);
@@ -690,9 +826,14 @@ impl App {
         #[cfg(target_os = "linux")]
         self.permission_card(ui);
         let (text, color) = match &self.status {
-            Status::Failed(e) => (e.clone(), BAD),
+            Status::Failed(e) => (e.text(), BAD),
             Status::Off if !self.real_devices => (
-                "Estes são aparelhos de exemplo. Conecte para ver os do seu PC.".to_string(),
+                tr(
+                    "These are sample devices. Connect to see the ones in your PC.",
+                    "Estes são aparelhos de exemplo. Conecte para ver os do seu PC.",
+                    "Estos son dispositivos de ejemplo. Conéctate para ver los de tu PC.",
+                )
+                .to_string(),
                 ACCENT,
             ),
             _ => return,
@@ -772,7 +913,7 @@ impl App {
                     .on_hover_cursor(CursorIcon::Grab);
                 access(
                     &resp,
-                    &format!("{} – {}", dev.name, dev.zone_title(z)),
+                    &format!("{} – {}", dev.title(), dev.zone_title(z)),
                     self.selected == Some((d, z)),
                 );
                 if resp.clicked() || resp.drag_started() {
@@ -823,9 +964,9 @@ impl App {
                 }
                 if sel || resp.hovered() {
                     let label = if dev.zones.len() > 1 {
-                        format!("{}: {}", dev.name, dev.zone_title(z))
+                        format!("{}: {}", dev.title(), dev.zone_title(z))
                     } else {
-                        dev.name.clone()
+                        dev.title()
                     };
                     tag(&p, area, hit, &label);
                 }
@@ -833,24 +974,35 @@ impl App {
         }
     }
 
-    // ---------- controles de um aparelho ----------
+    // ---------- a device's controls ----------
 
     fn device_controls(&mut self, ui: &mut Ui, d: usize, zone: Option<usize>) {
         let devices = self.devices.clone();
         let dev = &devices[d];
         let connected = self.status == Status::On;
-        ui.heading(&dev.name);
+        ui.heading(dev.title());
         ui.label(
-            RichText::new(format!("{} com {} LEDs", dev.kind.label(), dev.leds.len())).color(DIM),
+            RichText::new(trf!(
+                "{k} with {l}",
+                "{k} com {l}",
+                "{k} con {l}",
+                k = dev.kind.label(),
+                l = leds(dev.leds.len())
+            ))
+            .color(DIM),
         );
         ui.add_space(8.0);
         let mut paint = false;
         let mut identify = false;
         ui.horizontal(|ui| {
-            paint = ui.button("Pintar LEDs").clicked();
+            paint = ui.button(View::Paint.title()).clicked();
             identify = ui
-                .button("Piscar")
-                .on_hover_text("Pisca em branco para você achar o aparelho")
+                .button(tr("Blink", "Piscar", "Parpadear"))
+                .on_hover_text(tr(
+                    "Flashes white so you can find the device",
+                    "Pisca em branco para você achar o aparelho",
+                    "Parpadea en blanco para que encuentres el dispositivo",
+                ))
                 .clicked();
         });
         if paint {
@@ -864,13 +1016,36 @@ impl App {
             return;
         };
         ui.add_space(6.0);
-        ui.checkbox(&mut cfg.enabled, "Controlar este aparelho")
-            .on_hover_text("Desmarcado, o programa não envia nada a ele");
-        row(ui, "Brilho", |ui| percent(ui, &mut cfg.brightness));
+        ui.checkbox(
+            &mut cfg.enabled,
+            tr(
+                "Control this device",
+                "Controlar este aparelho",
+                "Controlar este dispositivo",
+            ),
+        )
+        .on_hover_text(tr(
+            "When unchecked, the program sends nothing to it",
+            "Desmarcado, o programa não envia nada a ele",
+            "Si lo desmarcas, el programa no le envía nada",
+        ));
+        row(ui, tr("Brightness", "Brilho", "Brillo"), |ui| {
+            percent(ui, &mut cfg.brightness)
+        });
 
-        section(ui, "Efeito");
+        section(ui, tr("Effect", "Efeito", "Efecto"));
         let mut follow = cfg.own_effect.is_none();
-        if ui.checkbox(&mut follow, "Seguir o efeito geral").changed() {
+        if ui
+            .checkbox(
+                &mut follow,
+                tr(
+                    "Follow the general effect",
+                    "Seguir o efeito geral",
+                    "Seguir el efecto general",
+                ),
+            )
+            .changed()
+        {
             cfg.own_effect = if follow {
                 None
             } else {
@@ -893,11 +1068,16 @@ impl App {
             let heading = if dev.zones.len() > 1 {
                 dev.zone_title(z)
             } else {
-                "Posição e formato".into()
+                tr(
+                    "Position and shape",
+                    "Posição e formato",
+                    "Posición y forma",
+                )
+                .into()
             };
             section(ui, &heading);
             if info.resizable() {
-                row(ui, "LEDs ligados", |ui| {
+                row(ui, i18n::LEDS_ON.get(), |ui| {
                     let mut n = zc.leds.unwrap_or(info.count);
                     if ui
                         .add(
@@ -912,31 +1092,43 @@ impl App {
                 });
                 let pending = zc.leds.is_some_and(|n| n != info.count);
                 let hint = match (pending, connected) {
-                    (true, false) => "O novo número vale quando você conectar.",
-                    (true, true) => "Aplicando o novo número…",
-                    _ => "Se parte da fita ou ventoinha fica apagada, aumente este número.",
+                    (true, false) => tr(
+                        "The new number applies when you connect.",
+                        "O novo número vale quando você conectar.",
+                        "El nuevo número se aplica al conectar.",
+                    ),
+                    (true, true) => tr(
+                        "Applying the new number…",
+                        "Aplicando o novo número…",
+                        "Aplicando el nuevo número…",
+                    ),
+                    _ => tr(
+                        "If part of the strip or fan stays dark, increase this number.",
+                        "Se parte da fita ou ventoinha fica apagada, aumente este número.",
+                        "Si una parte de la tira o del ventilador queda apagada, aumenta este número.",
+                    ),
                 };
                 ui.label(RichText::new(hint).size(12.5).color(DIM));
                 ui.add_space(4.0);
             }
-            row(ui, "Formato", |ui| {
+            row(ui, tr("Shape", "Formato", "Forma"), |ui| {
                 let name = ZoneShape::ALL
                     .iter()
                     .find(|s| s.0 == zc.shape)
-                    .map_or("", |s| s.1);
+                    .map_or("", |s| s.1.get());
                 egui::ComboBox::from_id_salt(("formato", &dev.key, z))
                     .selected_text(name)
                     .width(150.0)
                     .show_ui(ui, |ui| {
                         for (s, n) in ZoneShape::ALL {
-                            ui.selectable_value(&mut zc.shape, s, n);
+                            ui.selectable_value(&mut zc.shape, s, n.get());
                         }
                     });
             });
-            row(ui, "Tamanho", |ui| {
+            row(ui, tr("Size", "Tamanho", "Tamaño"), |ui| {
                 ui.add(Slider::new(&mut zc.scale, 3.0..=24.0).show_value(false));
             });
-            row(ui, "Rotação", |ui| {
+            row(ui, tr("Rotation", "Rotação", "Rotación"), |ui| {
                 ui.add(
                     Slider::new(&mut zc.rot, -180.0..=180.0)
                         .step_by(5.0)
@@ -946,19 +1138,33 @@ impl App {
             });
         }
 
-        section(ui, "Ajuste de branco");
-        ui.label(
-            RichText::new("Se o branco parece azulado ou rosado, abaixe a cor que sobra.")
-                .size(12.5)
-                .color(DIM),
+        section(
+            ui,
+            tr("White balance", "Ajuste de branco", "Balance de blancos"),
         );
-        for (i, n) in ["Vermelho", "Verde", "Azul"].into_iter().enumerate() {
+        ui.label(
+            RichText::new(tr(
+                "If white looks bluish or pinkish, lower the color that sticks out.",
+                "Se o branco parece azulado ou rosado, abaixe a cor que sobra.",
+                "Si el blanco se ve azulado o rosado, baja el color que sobra.",
+            ))
+            .size(12.5)
+            .color(DIM),
+        );
+        for (i, n) in [
+            tr("Red", "Vermelho", "Rojo"),
+            tr("Green", "Verde", "Verde"),
+            tr("Blue", "Azul", "Azul"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             row(ui, n, |ui| percent(ui, &mut cfg.gain[i]));
         }
         ui.add_space(12.0);
     }
 
-    // ---------- efeitos ----------
+    // ---------- effects ----------
 
     fn effects_view(&mut self, ui: &mut Ui) {
         Panel::right("ajuste-efeito")
@@ -969,8 +1175,8 @@ impl App {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                     ui.set_max_width(ui.available_width() - 8.0);
                     let e = &mut self.project.look.effect;
-                    ui.heading(e.info().name);
-                    ui.label(RichText::new(e.info().about).color(DIM));
+                    ui.heading(e.info().name.get());
+                    ui.label(RichText::new(e.info().about.get()).color(DIM));
                     ui.add_space(8.0);
                     effect_controls(ui, e);
                 });
@@ -980,33 +1186,43 @@ impl App {
             .show(ui, |ui| {
                 title(
                     ui,
-                    "Efeitos",
-                    "Todos liberados, sem conta. Clique para aplicar em todos os aparelhos.",
+                    View::Effects.title(),
+                    tr(
+                        "All unlocked, no account needed. Click to apply to every device.",
+                        "Todos liberados, sem conta. Clique para aplicar em todos os aparelhos.",
+                        "Todos desbloqueados, sin cuenta. Haz clic para aplicarlo a todos los dispositivos.",
+                    ),
                 );
                 ui.add_space(12.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.search)
-                            .hint_text("Buscar efeito")
+                            .hint_text(tr("Search effects", "Buscar efeito", "Buscar efecto"))
                             .desired_width(180.0)
                             .margin(Margin::symmetric(10, 7)),
                     );
                     ui.add_space(6.0);
                     if ui
-                        .selectable_label(self.group.is_none() && !self.only_favorites, "Todos")
+                        .selectable_label(
+                            self.group.is_none() && !self.only_favorites,
+                            tr("All", "Todos", "Todos"),
+                        )
                         .clicked()
                     {
                         self.group = None;
                         self.only_favorites = false;
                     }
                     for (g, n) in Group::ALL {
-                        if ui.selectable_label(self.group == Some(g), n).clicked() {
+                        if ui.selectable_label(self.group == Some(g), n.get()).clicked() {
                             self.group = Some(g);
                             self.only_favorites = false;
                         }
                     }
                     if ui
-                        .selectable_label(self.only_favorites, "Favoritos")
+                        .selectable_label(
+                            self.only_favorites,
+                            tr("Favorites", "Favoritos", "Favoritos"),
+                        )
                         .clicked()
                     {
                         self.only_favorites = true;
@@ -1022,14 +1238,24 @@ impl App {
                         !self.only_favorites || self.project.favorites.iter().any(|f| f == e.id)
                     })
                     .filter(|e| {
-                        q.is_empty() || fold(e.name).contains(&q) || fold(e.about).contains(&q)
+                        q.is_empty()
+                            || fold(e.name.get()).contains(&q)
+                            || fold(e.about.get()).contains(&q)
                     })
                     .collect();
                 if list.is_empty() {
                     let msg = if self.only_favorites && q.is_empty() {
-                        "Nenhum favorito ainda. Clique na estrela de um efeito para guardá-lo aqui."
+                        tr(
+                            "No favorites yet. Click an effect's star to keep it here.",
+                            "Nenhum favorito ainda. Clique na estrela de um efeito para guardá-lo aqui.",
+                            "Aún no hay favoritos. Haz clic en la estrella de un efecto para guardarlo aquí.",
+                        )
                     } else {
-                        "Nenhum efeito encontrado com essa busca."
+                        tr(
+                            "No effects match that search.",
+                            "Nenhum efeito encontrado com essa busca.",
+                            "No se encontró ningún efecto con esa búsqueda.",
+                        )
                     };
                     ui.label(RichText::new(msg).color(DIM));
                     return;
@@ -1086,7 +1312,7 @@ impl App {
         p.text(
             pos2(r.left() + 12.0, img_rect.bottom() + 19.0),
             Align2::LEFT_CENTER,
-            e.name,
+            e.name.get(),
             FontId::proportional(15.0),
             TEXT,
         );
@@ -1094,23 +1320,24 @@ impl App {
         about.text(
             pos2(r.left() + 12.0, img_rect.bottom() + 39.0),
             Align2::LEFT_CENTER,
-            e.about,
+            e.about.get(),
             FontId::proportional(12.0),
             DIM,
         );
         if current {
             p.rect_stroke(r, 10, Stroke::new(2.0, ACCENT), StrokeKind::Inside);
         }
-        access(&resp, e.name, current);
+        access(&resp, e.name.get(), current);
         let fav = self.project.favorites.iter().any(|f| f == e.id);
         let star = Rect::from_center_size(
             pos2(r.right() - 20.0, img_rect.bottom() + 19.0),
             vec2(26.0, 26.0),
         );
+        let favorite = tr("Favorite", "Favorito", "Favorito");
         let sr = ui
             .interact(star, Id::unique(("fav", e.id)), Sense::click())
-            .on_hover_text("Favorito");
-        access(&sr, "Favorito", fav);
+            .on_hover_text(favorite);
+        access(&sr, favorite, fav);
         ui.painter().text(
             star.center(),
             Align2::CENTER_CENTER,
@@ -1129,20 +1356,31 @@ impl App {
         }
     }
 
-    // ---------- aparelhos ----------
+    // ---------- devices ----------
 
-    /// Conectado, mas sem nada para mostrar: o único aparelho foi desligado da tomada, por exemplo.
+    /// Draws the screen for a connection with nothing to show: the only device was unplugged, for
+    /// example.
     fn no_devices(&mut self, ui: &mut Ui, name: &str) {
         egui::CentralPanel::default()
             .frame(Frame::new().fill(BG).inner_margin(Margin::same(20)))
             .show(ui, |ui| {
-                title(ui, name, "Nenhum aparelho com luz foi encontrado.");
+                title(
+                    ui,
+                    name,
+                    tr(
+                        "No devices with lights were found.",
+                        "Nenhum aparelho com luz foi encontrado.",
+                        "No se encontró ningún dispositivo con luces.",
+                    ),
+                );
                 ui.add_space(12.0);
                 self.notice(ui);
                 ui.label(
-                    RichText::new(
+                    RichText::new(tr(
+                        "Check that it is plugged into the PC. When it's back, it shows up here by itself.",
                         "Confira se ele está ligado ao PC. Quando voltar, aparece aqui sozinho.",
-                    )
+                        "Comprueba que esté conectado al PC. Cuando vuelva, aparecerá aquí solo.",
+                    ))
                     .color(DIM),
                 );
             });
@@ -1150,7 +1388,7 @@ impl App {
 
     fn devices_view(&mut self, ui: &mut Ui) {
         if self.devices.is_empty() {
-            return self.no_devices(ui, "Aparelhos");
+            return self.no_devices(ui, View::Devices.title());
         }
         let d = self
             .selected
@@ -1171,8 +1409,12 @@ impl App {
             .show(ui, |ui| {
                 title(
                     ui,
-                    "Aparelhos",
-                    "Escolha um para ajustar brilho, efeito e cores só nele.",
+                    View::Devices.title(),
+                    tr(
+                        "Pick one to adjust its brightness, effect and colors.",
+                        "Escolha um para ajustar brilho, efeito e cores só nele.",
+                        "Elige uno para ajustar su brillo, efecto y colores.",
+                    ),
                 );
                 ui.add_space(12.0);
                 self.notice(ui);
@@ -1203,20 +1445,28 @@ impl App {
                         p.text(
                             r.min + vec2(18.0, 24.0),
                             Align2::LEFT_CENTER,
-                            &dev.name,
+                            dev.title(),
                             FontId::proportional(16.0),
                             TEXT,
                         );
-                        let fx = cfg
-                            .own_effect
-                            .as_ref()
-                            .map_or("segue o efeito geral".into(), |e| {
-                                format!("efeito {}", e.info().name)
-                            });
+                        let fx = cfg.own_effect.as_ref().map_or_else(
+                            || {
+                                tr(
+                                    "follows the general effect",
+                                    "segue o efeito geral",
+                                    "sigue el efecto general",
+                                )
+                                .to_string()
+                            },
+                            |e| {
+                                let name = e.info().name.get();
+                                trf!("{name} effect", "efeito {name}", "efecto {name}")
+                            },
+                        );
                         let mut line =
-                            format!("{}, {} LEDs, {fx}", dev.kind.label(), dev.leds.len());
+                            format!("{}, {}, {fx}", dev.kind.label(), leds(dev.leds.len()));
                         if !cfg.paint.is_empty() {
-                            line += &format!(", {} pintados", cfg.paint.len());
+                            line += &format!(", {}", painted(cfg.paint.len()));
                         }
                         p.text(
                             r.min + vec2(18.0, 46.0),
@@ -1226,11 +1476,18 @@ impl App {
                             DIM,
                         );
                         let state = if !cfg.enabled {
-                            ("Não controlar", DIM)
+                            (tr("Not controlled", "Não controlar", "Sin controlar"), DIM)
                         } else if self.status == Status::On {
-                            ("Controlando", GOOD)
+                            (tr("Controlling", "Controlando", "Controlando"), GOOD)
                         } else {
-                            ("Pronto para conectar", DIM)
+                            (
+                                tr(
+                                    "Ready to connect",
+                                    "Pronto para conectar",
+                                    "Listo para conectar",
+                                ),
+                                DIM,
+                            )
                         };
                         p.text(
                             pos2(r.right() - 18.0, r.top() + 24.0),
@@ -1239,7 +1496,7 @@ impl App {
                             FontId::proportional(13.0),
                             state.1,
                         );
-                        // Tira com as cores atuais.
+                        // Strip with the current colors.
                         let n = dev.leds.len().min(106);
                         let bar = Rect::from_min_max(
                             pos2(r.left() + 18.0, r.bottom() - 25.0),
@@ -1253,7 +1510,7 @@ impl App {
                             );
                             p.rect_filled(c, 2, lift(self.led_color(i, k)));
                         }
-                        access(&resp, &dev.name, i == d);
+                        access(&resp, &dev.title(), i == d);
                         if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                             self.selected = Some((i, 0));
                         }
@@ -1263,11 +1520,11 @@ impl App {
             });
     }
 
-    // ---------- pintura ----------
+    // ---------- painting ----------
 
     fn paint_view(&mut self, ui: &mut Ui) {
         if self.devices.is_empty() {
-            return self.no_devices(ui, "Pintar LEDs");
+            return self.no_devices(ui, View::Paint.title());
         }
         let devices = self.devices.clone();
         let d = self.paint_dev.min(devices.len() - 1);
@@ -1279,13 +1536,37 @@ impl App {
             .show(ui, |ui| {
                 ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                     ui.set_max_width(ui.available_width() - 8.0);
-                    ui.heading("Ferramentas");
+                    ui.heading(tr("Tools", "Ferramentas", "Herramientas"));
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         for (t, n, tip) in [
-                            (Tool::Brush, "Pincel", "Pinta o LED com a cor escolhida"),
-                            (Tool::Eraser, "Borracha", "O LED volta a seguir o efeito"),
-                            (Tool::Picker, "Conta-gotas", "Copia a cor de um LED"),
+                            (
+                                Tool::Brush,
+                                tr("Brush", "Pincel", "Pincel"),
+                                tr(
+                                    "Paints the LED with the chosen color",
+                                    "Pinta o LED com a cor escolhida",
+                                    "Pinta el LED con el color elegido",
+                                ),
+                            ),
+                            (
+                                Tool::Eraser,
+                                tr("Eraser", "Borracha", "Borrador"),
+                                tr(
+                                    "The LED goes back to following the effect",
+                                    "O LED volta a seguir o efeito",
+                                    "El LED vuelve a seguir el efecto",
+                                ),
+                            ),
+                            (
+                                Tool::Picker,
+                                tr("Picker", "Conta-gotas", "Cuentagotas"),
+                                tr(
+                                    "Copies the color of an LED",
+                                    "Copia a cor de um LED",
+                                    "Copia el color de un LED",
+                                ),
+                            ),
                         ] {
                             if ui
                                 .selectable_label(self.tool == t, n)
@@ -1296,14 +1577,18 @@ impl App {
                             }
                         }
                     });
-                    section(ui, "Cor do pincel");
+                    section(ui, tr("Brush color", "Cor do pincel", "Color del pincel"));
                     ui.horizontal(|ui| {
                         ui.spacing_mut().interact_size = vec2(64.0, 32.0);
                         ui.color_edit_button_srgb(&mut self.brush);
                         ui.label(
-                            RichText::new("Clique para escolher qualquer cor")
-                                .size(12.5)
-                                .color(DIM),
+                            RichText::new(tr(
+                                "Click to pick any color",
+                                "Clique para escolher qualquer cor",
+                                "Haz clic para elegir cualquier color",
+                            ))
+                            .size(12.5)
+                            .color(DIM),
                         );
                     });
                     ui.add_space(6.0);
@@ -1321,10 +1606,17 @@ impl App {
                         return;
                     };
                     if dev.kind == Kind::Keyboard {
-                        section(ui, "Pintar um grupo de teclas");
+                        section(
+                            ui,
+                            tr(
+                                "Paint a group of keys",
+                                "Pintar um grupo de teclas",
+                                "Pintar un grupo de teclas",
+                            ),
+                        );
                         ui.horizontal_wrapped(|ui| {
                             for (name, test) in KEY_GROUPS {
-                                if ui.button(*name).clicked() {
+                                if ui.button(name.get()).clicked() {
                                     for (i, l) in dev.leds.iter().enumerate() {
                                         if test(l.strip_prefix("Key: ").unwrap_or(l)) {
                                             cfg.paint.insert(i, brush);
@@ -1334,13 +1626,26 @@ impl App {
                             }
                         });
                     }
-                    section(ui, "Aparelho inteiro");
+                    section(
+                        ui,
+                        tr("Whole device", "Aparelho inteiro", "Dispositivo completo"),
+                    );
                     ui.horizontal(|ui| {
-                        if ui.button("Pintar tudo").clicked() {
+                        if ui
+                            .button(tr("Paint all", "Pintar tudo", "Pintar todo"))
+                            .clicked()
+                        {
                             cfg.paint = (0..dev.leds.len()).map(|i| (i, brush)).collect();
                         }
                         if ui
-                            .add_enabled(!cfg.paint.is_empty(), egui::Button::new("Limpar pintura"))
+                            .add_enabled(
+                                !cfg.paint.is_empty(),
+                                egui::Button::new(tr(
+                                    "Clear paint",
+                                    "Limpar pintura",
+                                    "Borrar pintura",
+                                )),
+                            )
                             .clicked()
                         {
                             cfg.paint.clear();
@@ -1348,10 +1653,20 @@ impl App {
                     });
                     ui.add_space(6.0);
                     let n = cfg.paint.len();
-                    let msg = match n {
-                        0 => "Nada pintado: tudo segue o efeito.".to_string(),
-                        1 => "1 LED pintado. Os outros seguem o efeito.".to_string(),
-                        _ => format!("{n} LEDs pintados. Os outros seguem o efeito."),
+                    let msg = if n == 0 {
+                        tr(
+                            "Nothing painted: everything follows the effect.",
+                            "Nada pintado: tudo segue o efeito.",
+                            "Nada pintado: todo sigue el efecto.",
+                        )
+                        .to_string()
+                    } else {
+                        trf!(
+                            "{p}. The others follow the effect.",
+                            "{p}. Os outros seguem o efeito.",
+                            "{p}. Los demás siguen el efecto.",
+                            p = painted_leds(n)
+                        )
                     };
                     ui.label(RichText::new(msg).color(DIM));
                 });
@@ -1361,21 +1676,29 @@ impl App {
             .show(ui, |ui| {
                 title(
                     ui,
-                    "Pintar LEDs",
-                    "Clique ou arraste sobre os LEDs. A cor pintada fica fixa por cima do efeito.",
+                    View::Paint.title(),
+                    tr(
+                        "Click or drag over the LEDs. The painted color stays fixed on top of the effect.",
+                        "Clique ou arraste sobre os LEDs. A cor pintada fica fixa por cima do efeito.",
+                        "Haz clic o arrastra sobre los LED. El color pintado queda fijo sobre el efecto.",
+                    ),
                 );
                 ui.add_space(12.0);
                 ui.horizontal_wrapped(|ui| {
                     for i in self.visible() {
-                        if ui.selectable_label(i == d, &devices[i].name).clicked() {
+                        if ui.selectable_label(i == d, devices[i].title()).clicked() {
                             self.paint_dev = i;
                         }
                     }
                 });
                 ui.add_space(16.0);
                 if dev.leds.is_empty() {
-                    let msg = "Este aparelho ainda está com zero LEDs. Em Aparelhos, \
-                           aumente \"LEDs ligados\" e conecte às luzes.";
+                    let (devices_tab, leds_on) = (View::Devices.title(), i18n::LEDS_ON.get());
+                    let msg = trf!(
+                        "This device still has zero LEDs. In {devices_tab}, increase \"{leds_on}\" and connect to the lights.",
+                        "Este aparelho ainda está com zero LEDs. Em {devices_tab}, aumente \"{leds_on}\" e conecte às luzes.",
+                        "Este dispositivo todavía tiene cero LED. En {devices_tab}, aumenta \"{leds_on}\" y conéctate a las luces."
+                    );
                     ui.label(RichText::new(msg).color(DIM));
                     return;
                 }
@@ -1387,7 +1710,7 @@ impl App {
                     .filter(|z| dev.zones[*z].count > 0)
                     .map(|z| {
                         let mut shape = cfg.zones.get(z).map_or(ZoneShape::Auto, |c| c.shape);
-                        // Em pé ocuparia a tela toda; aqui a fileira fica deitada.
+                        // Upright it would take up the whole screen; here the row lies flat.
                         if shape == ZoneShape::Column
                             || (shape == ZoneShape::Auto && dev.kind == Kind::Ram)
                         {
@@ -1457,7 +1780,14 @@ impl App {
                     }
                     ui.add_space(16.0);
                 }
-                ui.label(RichText::new("Contorno laranja: LED pintado à mão.").color(DIM));
+                ui.label(
+                    RichText::new(tr(
+                        "Orange outline: LED painted by hand.",
+                        "Contorno laranja: LED pintado à mão.",
+                        "Contorno naranja: LED pintado a mano.",
+                    ))
+                    .color(DIM),
+                );
             });
     }
 
@@ -1481,23 +1811,39 @@ impl App {
         }
     }
 
-    // ---------- cenas ----------
+    // ---------- scenes ----------
 
     fn scenes_view(&mut self, ui: &mut Ui) {
         egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(Margin::same(20))).show(ui, |ui| {
-            title(ui, "Cenas", "Guarde o visual atual (efeito, brilho de cada aparelho e pintura) e volte a ele com um clique.");
+            title(
+                ui,
+                View::Scenes.title(),
+                tr(
+                    "Save the current look (effect, each device's brightness and paint) and come back to it with one click.",
+                    "Guarde o visual atual (efeito, brilho de cada aparelho e pintura) e volte a ele com um clique.",
+                    "Guarda el aspecto actual (efecto, brillo de cada dispositivo y pintura) y vuelve a él con un clic.",
+                ),
+            );
             ui.add_space(14.0);
             ui.horizontal(|ui| {
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut self.scene_name)
-                        .hint_text("Nome da cena, por exemplo Filme")
+                        .hint_text(tr(
+                            "Scene name, for example Movie",
+                            "Nome da cena, por exemplo Filme",
+                            "Nombre de la escena, p. ej. Película",
+                        ))
                         .desired_width(280.0)
                         .margin(Margin::symmetric(10, 7)),
                 );
                 let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 let name = self.scene_name.trim().to_string();
                 let exists = self.project.scenes.iter().any(|s| s.name == name);
-                let label = if exists { "Atualizar cena" } else { "Salvar cena atual" };
+                let label = if exists {
+                    tr("Update scene", "Atualizar cena", "Actualizar escena")
+                } else {
+                    tr("Save current scene", "Salvar cena atual", "Guardar escena actual")
+                };
                 let clicked = ui.add_enabled_ui(!name.is_empty(), |ui| primary(ui, label).clicked()).inner;
                 if (clicked || enter) && !name.is_empty() {
                     let look = self.project.look.clone();
@@ -1510,7 +1856,14 @@ impl App {
             });
             ui.add_space(18.0);
             if self.project.scenes.is_empty() {
-                ui.label(RichText::new("Nenhuma cena salva. Monte um visual que você goste, dê um nome e salve aqui.").color(DIM));
+                ui.label(
+                    RichText::new(tr(
+                        "No scenes saved yet. Put together a look you like, give it a name and save it here.",
+                        "Nenhuma cena salva. Monte um visual que você goste, dê um nome e salve aqui.",
+                        "Aún no hay escenas guardadas. Crea un aspecto que te guste, ponle un nombre y guárdalo aquí.",
+                    ))
+                    .color(DIM),
+                );
                 return;
             }
             let (mut apply, mut remove) = (None, None);
@@ -1530,14 +1883,14 @@ impl App {
                             ui.vertical(|ui| {
                                 ui.label(RichText::new(&s.name).size(16.0).color(TEXT));
                                 let n: usize = s.look.devices.values().map(|d| d.paint.len()).sum();
-                                let extra = if n > 0 { format!(", {n} LEDs pintados") } else { String::new() };
-                                ui.label(RichText::new(format!("{}{extra}", info(&s.look.effect.id).name)).color(DIM));
+                                let extra = if n > 0 { format!(", {}", painted_leds(n)) } else { String::new() };
+                                ui.label(RichText::new(format!("{}{extra}", info(&s.look.effect.id).name.get())).color(DIM));
                             });
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                if ui.button("Apagar").clicked() {
+                                if ui.button(tr("Delete", "Apagar", "Borrar")).clicked() {
                                     remove = Some(i);
                                 }
-                                if primary(ui, "Usar").clicked() {
+                                if primary(ui, tr("Use", "Usar", "Usar")).clicked() {
                                     apply = Some(i);
                                 }
                             });
@@ -1550,95 +1903,239 @@ impl App {
                 self.project.look.apply_scene(&look);
             }
             if let Some(i) = remove {
-                // O nome e o visual voltam para a tela, então dá para salvar de novo.
+                // The name and the look go back to the screen, so it can be saved again.
                 self.scene_name = self.project.scenes.remove(i).name;
             }
         });
     }
 
-    // ---------- ajustes ----------
+    // ---------- settings ----------
 
     fn settings_view(&mut self, ui: &mut Ui) {
         egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(Margin::same(20))).show(ui, |ui| {
-            title(ui, "Ajustes", "Tudo fica guardado neste computador.");
+            title(
+                ui,
+                View::Settings.title(),
+                tr(
+                    "Everything is stored on this computer.",
+                    "Tudo fica guardado neste computador.",
+                    "Todo se guarda en este equipo.",
+                ),
+            );
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.set_max_width(620.0);
+            self.language_settings(ui);
             self.startup_settings(ui);
             self.background_settings(ui);
-            section(ui, "Conexão com as luzes");
-            ui.checkbox(&mut self.project.auto_connect, "Conectar sozinho ao abrir o programa");
-            ui.checkbox(&mut self.project.restore_on_exit, "Ao desconectar, devolver as luzes ao modo em que estavam");
+            section(
+                ui,
+                tr("Connection to the lights", "Conexão com as luzes", "Conexión con las luces"),
+            );
+            let auto = i18n::AUTO_CONNECT.get();
+            ui.checkbox(
+                &mut self.project.auto_connect,
+                trf!(
+                    "{auto} when the program opens",
+                    "{auto} ao abrir o programa",
+                    "{auto} al abrir el programa"
+                ),
+            );
+            ui.checkbox(
+                &mut self.project.restore_on_exit,
+                tr(
+                    "When disconnecting, give the lights back to the mode they were in",
+                    "Ao desconectar, devolver as luzes ao modo em que estavam",
+                    "Al desconectar, devolver las luces al modo en que estaban",
+                ),
+            );
             ui.add_space(4.0);
             ui.label(
-                RichText::new(
+                RichText::new(tr(
+                    "The program talks to the lights through OpenRGB, a free program that it opens without a window and closes on exit. \
+                     Don't use two lights programs at the same time.",
                     "O programa conversa com as luzes pelo OpenRGB, um programa gratuito que ele abre sem janela e fecha ao sair. \
                      Não use dois programas de luzes ao mesmo tempo.",
-                )
+                    "El programa habla con las luces mediante OpenRGB, un programa gratuito que abre sin ventana y cierra al salir. \
+                     No uses dos programas de luces a la vez.",
+                ))
                 .color(DIM),
             );
-            section(ui, "Fluidez");
-            row(ui, "Quadros por segundo", |ui| {
+            section(ui, tr("Smoothness", "Fluidez", "Fluidez"));
+            row(ui, tr("Frames per second", "Quadros por segundo", "Fotogramas por segundo"), |ui| {
                 ui.add(Slider::new(&mut self.project.fps, 10..=60));
             });
-            ui.label(RichText::new("Se algum aparelho engasgar, abaixe. 30 costuma servir para todos.").color(DIM));
-            section(ui, "Sensores");
-            let cpu = format!("Uso do processador: {:.0}%.", self.readings.cpu * 100.0);
+            ui.label(
+                RichText::new(tr(
+                    "If any device stutters, lower this number. 30 usually works for all of them.",
+                    "Se algum aparelho engasgar, abaixe. 30 costuma servir para todos.",
+                    "Si algún dispositivo se atasca, baja este número. 30 suele servir para todos.",
+                ))
+                .color(DIM),
+            );
+            section(ui, tr("Sensors", "Sensores", "Sensores"));
+            let cpu = trf!(
+                "CPU usage: {c:.0}%.",
+                "Uso do processador: {c:.0}%.",
+                "Uso del procesador: {c:.0}%.",
+                c = self.readings.cpu * 100.0
+            );
+            let fx = info("temperatura").name.get();
             let temp = if self.readings.has_temp {
-                format!(" Temperatura do processador: {:.0} °C.", self.readings.temp)
+                trf!(
+                    " CPU temperature: {t:.0} °C.",
+                    " Temperatura do processador: {t:.0} °C.",
+                    " Temperatura del procesador: {t:.0} °C.",
+                    t = self.readings.temp
+                )
             } else if cfg!(windows) {
-                " O Windows não liberou a temperatura, então o efeito Temperatura segue o uso do processador. \
-                  Em alguns PCs ela aparece ao abrir o NexRGB como administrador."
-                    .into()
+                trf!(
+                    " Windows did not provide the temperature, so the {fx} effect follows CPU usage. \
+                      On some PCs it shows up when NexRGB is opened as administrator.",
+                    " O Windows não liberou a temperatura, então o efeito {fx} segue o uso do processador. \
+                      Em alguns PCs ela aparece ao abrir o NexRGB como administrador.",
+                    " Windows no proporcionó la temperatura, así que el efecto {fx} sigue el uso del procesador. \
+                      En algunos PC aparece al abrir NexRGB como administrador."
+                )
             } else {
-                " Este computador não informa a temperatura, então o efeito Temperatura segue o uso do processador.".into()
+                trf!(
+                    " This computer doesn't report the temperature, so the {fx} effect follows CPU usage.",
+                    " Este computador não informa a temperatura, então o efeito {fx} segue o uso do processador.",
+                    " Este equipo no informa la temperatura, así que el efecto {fx} sigue el uso del procesador."
+                )
             };
             ui.label(RichText::new(cpu + &temp).color(DIM));
-            section(ui, "Privacidade");
+            section(ui, tr("Privacy", "Privacidade", "Privacidad"));
+            let fx = info("som").name.get();
             ui.label(
-                RichText::new(
+                RichText::new(trf!(
+                    "No account, no internet and no data collection. The {fx} effect listens only to the audio coming out of the PC, \
+                     while it is in use, and records nothing.",
                     "Sem conta, sem internet e sem coleta de dados. O efeito de som escuta só o áudio que sai do PC, \
                      enquanto estiver em uso, e não grava nada.",
-                )
+                    "Sin cuenta, sin internet y sin recopilación de datos. El efecto {fx} escucha solo el audio que sale del PC, \
+                     mientras está en uso, y no graba nada.",
+                ))
                 .color(DIM),
             );
             if let Some(e) = &self.save_error {
                 ui.add_space(12.0);
-                ui.label(RichText::new(format!("Não consegui salvar seus ajustes: {e}")).color(BAD));
+                let msg = trf!(
+                    "Couldn't save your settings: {e}",
+                    "Não consegui salvar seus ajustes: {e}",
+                    "No pude guardar tus ajustes: {e}"
+                );
+                ui.label(RichText::new(msg).color(BAD));
             }
             });
         });
     }
 
+    /// Always the first section, and titled in both languages so it can be found from any of them.
+    fn language_settings(&mut self, ui: &mut Ui) {
+        section(
+            ui,
+            tr(
+                "Language / Idioma",
+                "Idioma / Language",
+                "Idioma / Language",
+            ),
+        );
+        let system = trf!(
+            "System language ({name})",
+            "Idioma do sistema ({name})",
+            "Idioma del sistema ({name})",
+            name = i18n::system().name()
+        );
+        let mut choice = self.project.language;
+        let shown = choice.map_or_else(|| system.clone(), |l| l.name().to_string());
+        egui::ComboBox::from_id_salt("idioma")
+            .selected_text(shown)
+            .width(260.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut choice, None, &system);
+                for l in Lang::ALL {
+                    ui.selectable_value(&mut choice, Some(l), l.name());
+                }
+            });
+        if choice != self.project.language {
+            self.set_language(choice);
+        }
+    }
+
+    /// Applies to the whole window and the tray menu at once, and is saved with the settings.
+    fn set_language(&mut self, choice: Option<Lang>) {
+        self.project.language = choice;
+        i18n::set(choice);
+        if let Some(t) = &self.tray {
+            t.refresh();
+        }
+    }
+
     fn background_settings(&mut self, ui: &mut Ui) {
-        section(ui, "Segundo plano");
+        section(ui, tr("Background", "Segundo plano", "Segundo plano"));
         ui.checkbox(
             &mut self.project.close_to_tray,
-            "Ao fechar a janela no X, continuar na bandeja do sistema",
+            tr(
+                "When closing the window with the X, keep running in the system tray",
+                "Ao fechar a janela no X, continuar na bandeja do sistema",
+                "Al cerrar la ventana con la X, seguir en la bandeja del sistema",
+            ),
         );
+        let quit = crate::tray::quit_label();
         let msg = if !self.project.close_to_tray {
-            "Fechar a janela encerra o programa, e os efeitos param. Com ela só minimizada, eles continuam."
+            tr(
+                "Closing the window quits the program, and the effects stop. If you only minimize it, they keep running.",
+                "Fechar a janela encerra o programa, e os efeitos param. Com ela só minimizada, eles continuam.",
+                "Cerrar la ventana cierra el programa y los efectos se detienen. Si solo la minimizas, siguen funcionando.",
+            )
+            .to_string()
         } else if self.shot.is_some() || self.stays_in_tray() {
-            "As luzes continuam com a janela fechada. Clique no ícone da bandeja para abrir de novo; \
-             para encerrar, use Sair no menu dele."
+            trf!(
+                "The lights keep running with the window closed. Click the tray icon to open it again; \
+                 to quit, use {quit} in its menu.",
+                "As luzes continuam com a janela fechada. Clique no ícone da bandeja para abrir de novo; \
+                 para encerrar, use {quit} no menu dele.",
+                "Las luces siguen funcionando con la ventana cerrada. Haz clic en el icono de la bandeja para abrirla de nuevo; \
+                 para salir, usa {quit} en su menú."
+            )
         } else {
-            "Este sistema não está mostrando uma bandeja, então por enquanto fechar a janela encerra o programa."
+            tr(
+                "This system is not showing a tray, so for now closing the window quits the program.",
+                "Este sistema não está mostrando uma bandeja, então por enquanto fechar a janela encerra o programa.",
+                "Este sistema no muestra una bandeja, así que por ahora cerrar la ventana cierra el programa.",
+            )
+            .to_string()
         };
         ui.label(RichText::new(msg).color(DIM));
     }
 
     fn startup_settings(&mut self, ui: &mut Ui) {
-        // A pessoa pode ter mudado nas configurações do sistema com esta tela aberta.
+        // The user may have changed it in the system settings while this screen was open.
         if self.startup.read_at.elapsed() > Duration::from_secs(2) {
             self.startup.read();
         }
-        section(ui, "Iniciar com o computador");
+        section(
+            ui,
+            tr(
+                "Start with the computer",
+                "Iniciar com o computador",
+                "Iniciar con el equipo",
+            ),
+        );
         let mut on = self.startup.on;
         if ui
-            .checkbox(&mut on, "Abrir o NexRGB quando o computador ligar")
+            .checkbox(
+                &mut on,
+                tr(
+                    "Open NexRGB when the computer starts",
+                    "Abrir o NexRGB quando o computador ligar",
+                    "Abrir NexRGB al encender el equipo",
+                ),
+            )
             .changed()
         {
             self.startup.set(on);
-            // Abrir sem conectar não acenderia nada.
+            // Opening without connecting would not light anything.
             self.project.auto_connect |= self.startup.on;
         }
         ui.add_enabled_ui(self.startup.on, |ui| {
@@ -1646,26 +2143,42 @@ impl App {
                 ui.add_space(24.0);
                 ui.checkbox(
                     &mut self.project.start_minimized,
-                    "Começar em segundo plano, sem abrir a janela na frente",
+                    tr(
+                        "Start in the background, without bringing the window to the front",
+                        "Começar em segundo plano, sem abrir a janela na frente",
+                        "Empezar en segundo plano, sin abrir la ventana al frente",
+                    ),
                 );
             });
         });
         if let Some(e) = &self.startup.error {
-            ui.label(
-                RichText::new(format!("Não consegui mudar o início automático: {e}")).color(BAD),
+            let msg = trf!(
+                "Couldn't change the automatic start: {e}",
+                "Não consegui mudar o início automático: {e}",
+                "No pude cambiar el inicio automático: {e}"
             );
+            ui.label(RichText::new(msg).color(BAD));
         }
         if !self.startup.on {
             return;
         }
         if !self.project.auto_connect {
-            let msg = "As luzes só acendem sozinhas se \"Conectar sozinho\", logo abaixo, também estiver marcado.";
+            let auto = i18n::AUTO_CONNECT.get();
+            let msg = trf!(
+                "The lights only come on by themselves if \"{auto}\", further down, is also checked.",
+                "As luzes só acendem sozinhas se \"Conectar sozinho\", logo abaixo, também estiver marcado.",
+                "Las luces solo se encienden solas si \"{auto}\", más abajo, también está marcado."
+            );
             ui.label(RichText::new(msg).color(ACCENT));
         }
         for r in &self.startup.rivals {
-            let msg = format!(
+            let msg = trf!(
+                "{r} also opens along with the computer, and the two fight over the lights. Turn off its start option \
+                 inside it and check the autostart list in your system settings.",
                 "O {r} também abre junto com o computador, e os dois disputam as luzes. Desligue a opção de início \
-                 dentro dele e confira a lista de início automático nas configurações do sistema."
+                 dentro dele e confira a lista de início automático nas configurações do sistema.",
+                "{r} también se abre al encender el equipo, y los dos se disputan las luces. Desactiva su opción de inicio \
+                 dentro de él y revisa la lista de inicio automático en los ajustes del sistema."
             );
             Frame::new()
                 .fill(CARD)
@@ -1702,7 +2215,14 @@ impl App {
                         image::ColorType::Rgb8,
                     );
                     if let Err(e) = &r {
-                        eprintln!("não consegui salvar a imagem: {e}");
+                        eprintln!(
+                            "{}",
+                            trf!(
+                                "couldn't save the image: {e}",
+                                "não consegui salvar a imagem: {e}",
+                                "no pude guardar la imagen: {e}"
+                            )
+                        );
                     }
                     state.store(if r.is_ok() { 1 } else { 2 }, Ordering::SeqCst);
                 },
@@ -1712,7 +2232,7 @@ impl App {
 }
 
 impl App {
-    /// Tira a janela da tela, mas não a fecha. Não funciona no Wayland.
+    /// Hides the window without closing it. Does not work on Wayland.
     fn hide(&mut self, ctx: &egui::Context) {
         self.save_if_changed();
         self.inbox.set_hidden(true);
@@ -1798,7 +2318,7 @@ impl eframe::App for App {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.hide(ctx);
             }
-            // No Linux a janela fecha mesmo, e quem segue é `rest_in_tray`.
+            // On Linux the window really closes, and `rest_in_tray` takes over from there.
         }
         if let Some(s) = &self.shot {
             ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
@@ -1808,8 +2328,13 @@ impl eframe::App for App {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             } else if state == 2 || s.began.elapsed() > Duration::from_secs(20) {
                 eprintln!(
-                    "a imagem não ficou pronta ({} quadros desenhados)",
-                    s.frames
+                    "{}",
+                    trf!(
+                        "the image wasn't ready ({n} frames drawn)",
+                        "a imagem não ficou pronta ({n} quadros desenhados)",
+                        "la imagen no quedó lista ({n} fotogramas dibujados)",
+                        n = s.frames
+                    )
                 );
                 std::process::exit(1);
             }
@@ -1825,7 +2350,7 @@ impl eframe::App for App {
     }
 }
 
-/// A janela. O programa vive fora dela, para continuar na bandeja depois que ela fecha.
+/// The window. The program lives outside it, so it can stay in the tray after the window closes.
 pub struct Window(pub Rc<RefCell<App>>);
 
 impl eframe::App for Window {
@@ -1842,25 +2367,30 @@ impl eframe::App for Window {
     }
 }
 
-// ---------- peças ----------
+// ---------- building blocks ----------
 
 type KeyTest = fn(&str) -> bool;
 
-const KEY_GROUPS: &[(&str, KeyTest)] = &[
-    ("WASD", |k| matches!(k, "W" | "A" | "S" | "D")),
-    ("Setas", |k| k.ends_with("Arrow")),
-    ("Letras", |k| {
+const KEY_GROUPS: &[(Text, KeyTest)] = &[
+    (Text::new("WASD", "WASD", "WASD"), |k| {
+        matches!(k, "W" | "A" | "S" | "D")
+    }),
+    (Text::new("Arrows", "Setas", "Flechas"), |k| {
+        k.ends_with("Arrow")
+    }),
+    (Text::new("Letters", "Letras", "Letras"), |k| {
         k.len() == 1 && k.chars().all(|c| c.is_ascii_alphabetic())
     }),
-    ("Números", |k| {
+    (Text::new("Numbers", "Números", "Números"), |k| {
         k.len() == 1 && k.chars().all(|c| c.is_ascii_digit())
     }),
-    ("F1 a F12", |k| {
+    (Text::new("F1 to F12", "F1 a F12", "F1 a F12"), |k| {
         k.len() > 1 && k.starts_with('F') && k[1..].chars().all(|c| c.is_ascii_digit())
     }),
-    ("Teclado numérico", |k| {
-        k.starts_with("Number Pad") || k == "Num Lock"
-    }),
+    (
+        Text::new("Numpad", "Teclado numérico", "Teclado numérico"),
+        |k| k.starts_with("Number Pad") || k == "Num Lock",
+    ),
 ];
 
 fn theme(ctx: &egui::Context) {
@@ -1924,9 +2454,50 @@ fn section(ui: &mut Ui, t: &str) {
     ui.add_space(2.0);
 }
 
+/// Width of a text in the given size, as it will be drawn.
+fn text_width(ui: &Ui, text: &str, size: f32) -> f32 {
+    ui.painter()
+        .layout_no_wrap(text.to_string(), FontId::proportional(size), TEXT)
+        .size()
+        .x
+}
+
+/// "3 devices" / "1 device".
+fn devices_count(n: usize) -> String {
+    let word = match (i18n::current(), n == 1) {
+        (Lang::En, true) => "device",
+        (Lang::En, false) => "devices",
+        (Lang::Pt, true) => "aparelho",
+        (Lang::Pt, false) => "aparelhos",
+        (Lang::Es, true) => "dispositivo",
+        (Lang::Es, false) => "dispositivos",
+    };
+    format!("{n} {word}")
+}
+
+/// Returns "painted" in the current language, agreeing in number with `n`.
+fn painted_word(n: usize) -> &'static str {
+    match (i18n::current(), n == 1) {
+        (Lang::En, _) => "painted",
+        (_, true) => "pintado",
+        (_, false) => "pintados",
+    }
+}
+
+/// "3 painted" / "1 painted": how many LEDs were painted by hand.
+fn painted(n: usize) -> String {
+    format!("{n} {}", painted_word(n))
+}
+
+/// "3 LEDs painted" / "1 LED painted".
+fn painted_leds(n: usize) -> String {
+    format!("{} {}", leds(n), painted_word(n))
+}
+
 fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
-        let w = if label.len() > 14 { 160.0 } else { 88.0 };
+        // Wide enough for the text in any language, and never narrower than the usual column.
+        let w = (text_width(ui, label, 14.0) + 10.0).max(88.0);
         ui.allocate_ui_with_layout(vec2(w, 24.0), Layout::left_to_right(Align::Center), |ui| {
             ui.set_min_width(w);
             ui.label(RichText::new(label).color(DIM));
@@ -1962,25 +2533,33 @@ fn swatch(ui: &mut Ui, c: Rgb, on: bool) -> Response {
         Stroke::new(1.0, LINE)
     };
     ui.painter().rect(r, 7, rgb(c), edge, StrokeKind::Inside);
-    access(&resp, &format!("Cor {} {} {}", c[0], c[1], c[2]), on);
+    let name = trf!(
+        "Color {} {} {}",
+        "Cor {} {} {}",
+        "Color {} {} {}",
+        c[0],
+        c[1],
+        c[2]
+    );
+    access(&resp, &name, on);
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// Nome do controle para leitores de tela.
+/// Gives the control a name for screen readers.
 fn access(r: &Response, name: &str, on: bool) {
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
 }
 
 fn effect_picker(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, e: &mut EffectCfg) {
     egui::ComboBox::from_id_salt(id)
-        .selected_text(e.info().name)
+        .selected_text(e.info().name.get())
         .width(ui.available_width() - 8.0)
         .height(420.0)
         .show_ui(ui, |ui| {
             for (g, n) in Group::ALL {
-                ui.label(RichText::new(n).size(12.0).color(DIM));
+                ui.label(RichText::new(n.get()).size(12.0).color(DIM));
                 for i in EFFECTS.iter().filter(|i| i.group == g) {
-                    if ui.selectable_label(e.id == i.id, i.name).clicked() && e.id != i.id {
+                    if ui.selectable_label(e.id == i.id, i.name.get()).clicked() && e.id != i.id {
                         *e = EffectCfg::new(i.id);
                     }
                 }
@@ -1992,7 +2571,7 @@ fn effect_controls(ui: &mut Ui, e: &mut EffectCfg) {
     let i = e.info();
     ui.add_space(6.0);
     if i.speed {
-        row(ui, "Velocidade", |ui| {
+        row(ui, tr("Speed", "Velocidade", "Velocidad"), |ui| {
             ui.add(
                 Slider::new(&mut e.speed, 0.0..=4.0)
                     .fixed_decimals(1)
@@ -2001,7 +2580,7 @@ fn effect_controls(ui: &mut Ui, e: &mut EffectCfg) {
         });
     }
     if i.size {
-        row(ui, "Tamanho", |ui| {
+        row(ui, tr("Size", "Tamanho", "Tamaño"), |ui| {
             ui.add(
                 Slider::new(&mut e.size, 0.3..=3.0)
                     .fixed_decimals(1)
@@ -2010,7 +2589,7 @@ fn effect_controls(ui: &mut Ui, e: &mut EffectCfg) {
         });
     }
     if i.angle {
-        row(ui, "Direção", |ui| {
+        row(ui, tr("Direction", "Direção", "Dirección"), |ui| {
             ui.add(
                 Slider::new(&mut e.angle, 0.0..=360.0)
                     .step_by(5.0)
@@ -2020,7 +2599,14 @@ fn effect_controls(ui: &mut Ui, e: &mut EffectCfg) {
         });
     }
     if !i.colors.is_empty() {
-        section(ui, if i.colors.len() == 1 { "Cor" } else { "Cores" });
+        section(
+            ui,
+            if i.colors.len() == 1 {
+                tr("Color", "Cor", "Color")
+            } else {
+                tr("Colors", "Cores", "Colores")
+            },
+        );
         e.colors
             .resize(i.colors.len().max(e.colors.len()), [255; 3]);
         ui.horizontal(|ui| {
@@ -2040,8 +2626,16 @@ fn effect_controls(ui: &mut Ui, e: &mut EffectCfg) {
                 }
             });
         } else {
-            section(ui, "Combinações prontas");
+            section(
+                ui,
+                tr(
+                    "Ready-made palettes",
+                    "Combinações prontas",
+                    "Paletas predefinidas",
+                ),
+            );
             for (name, pal) in PALETTES {
+                let name = name.get();
                 let (r, resp) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
                 let p = ui.painter();
@@ -2063,7 +2657,7 @@ fn effect_controls(ui: &mut Ui, e: &mut EffectCfg) {
                 access(&resp, name, false);
                 if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                     let n = i.colors.len();
-                    // Com duas cores, usa as pontas da combinação.
+                    // With two colors, use the ends of the combination.
                     e.colors = if n == 2 {
                         vec![pal[0], pal[pal.len() - 1]]
                     } else {
@@ -2080,7 +2674,14 @@ fn effect_controls(ui: &mut Ui, e: &mut EffectCfg) {
         })
     {
         ui.add_space(12.0);
-        if ui.button("Voltar ao padrão").clicked() {
+        if ui
+            .button(tr(
+                "Reset to default",
+                "Voltar ao padrão",
+                "Restablecer valores",
+            ))
+            .clicked()
+        {
             *e = EffectCfg::new(i.id);
         }
     }
@@ -2091,7 +2692,7 @@ fn rgb(c: Rgb) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
-/// Um LED apagado continua visível na tela, como plástico escuro.
+/// Raises a color to a minimum, so that an unlit LED stays visible on screen as dark plastic.
 fn lift(c: Color32) -> Color32 {
     Color32::from_rgb(c.r().max(34), c.g().max(35), c.b().max(40))
 }
@@ -2105,18 +2706,19 @@ fn ink(c: Color32) -> Color32 {
     }
 }
 
-/// Minúsculas sem acento, para a busca.
+/// Lowercase without accents, for the search.
 fn fold(s: &str) -> String {
     s.trim()
         .to_lowercase()
         .chars()
         .map(|c| match c {
-            'á' | 'à' | 'â' | 'ã' => 'a',
-            'é' | 'ê' => 'e',
-            'í' => 'i',
-            'ó' | 'ô' | 'õ' => 'o',
-            'ú' => 'u',
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
             'ç' => 'c',
+            'ñ' => 'n',
             c => c,
         })
         .collect()
@@ -2139,7 +2741,7 @@ fn paint_texture(ui: &Ui, tex: &TextureHandle, r: Rect, radius: impl Into<Corner
         .paint_at(ui, r);
 }
 
-/// Etiqueta com o nome do aparelho, sempre dentro do mapa.
+/// Draws a label with the device's name, always inside the map.
 fn tag(p: &egui::Painter, area: Rect, over: Rect, text: &str) {
     let g = p.layout_no_wrap(text.to_string(), FontId::proportional(13.0), TEXT);
     let size = g.size() + vec2(16.0, 8.0);
@@ -2215,11 +2817,30 @@ mod tests {
         ctx: egui::Context,
         app: App,
         t: f64,
+        /// Every text drawn in the last frame, with its position.
+        texts: Vec<(Pos2, String)>,
+    }
+
+    /// Collects the text of a drawn shape.
+    fn collect(shape: &Shape, out: &mut Vec<(Pos2, String)>) {
+        match shape {
+            Shape::Text(t) => out.push((t.pos, t.galley.text().to_string())),
+            Shape::Vec(v) => v.iter().for_each(|s| collect(s, out)),
+            _ => {}
+        }
     }
 
     impl Hand {
-        /// Abre as telas sem janela; no modo de foto nada é salvo nem conectado.
+        /// Opens the screens without a window, in English; in screenshot mode nothing is saved or
+        /// connected.
         fn new(view: View) -> Self {
+            Self::speaking(view, Lang::En)
+        }
+
+        /// The same, in the given language (each test runs on its own thread, so this is private
+        /// to it).
+        fn speaking(view: View, lang: Lang) -> Self {
+            i18n::set(Some(lang));
             let ctx = egui::Context::default();
             let open = Opening {
                 shot: Some("nunca.png".into()),
@@ -2228,6 +2849,7 @@ mod tests {
                 login: false,
                 reconnect: false,
                 only: None,
+                project: Project::default(),
             };
             let mut app = App::new(open);
             app.attach(&ctx);
@@ -2237,6 +2859,7 @@ mod tests {
             devs.push(Device {
                 key: "teclado".into(),
                 name: "Teclado".into(),
+                number: None,
                 kind: Kind::Keyboard,
                 location: String::new(),
                 zones: vec![crate::model::Zone {
@@ -2254,10 +2877,24 @@ mod tests {
             app.settled = app.project.look.clone();
             app.paint_dev = 3;
             app.engine.lock().devices = Arc::new(devs);
-            let mut h = Self { ctx, app, t: 0.0 };
+            let mut h = Self {
+                ctx,
+                app,
+                t: 0.0,
+                texts: vec![],
+            };
             h.step(vec![]);
             h.step(vec![]);
             h
+        }
+
+        /// Position of the first drawn text that satisfies `f`.
+        fn find(&self, f: impl Fn(&str) -> bool) -> Option<Pos2> {
+            self.texts.iter().find(|t| f(&t.1)).map(|t| t.0)
+        }
+
+        fn drew(&self, text: &str) -> bool {
+            self.texts.iter().any(|t| t.1 == text)
         }
 
         fn step(&mut self, events: Vec<egui::Event>) {
@@ -2270,10 +2907,12 @@ mod tests {
             };
             self.app.pull();
             let app = &mut self.app;
-            self.ctx
-                .run_ui(input, |ui| app.draw(ui))
-                .textures_delta
-                .clear();
+            let mut out = self.ctx.run_ui(input, |ui| app.draw(ui));
+            out.textures_delta.clear();
+            self.texts.clear();
+            for s in &out.shapes {
+                collect(&s.shape, &mut self.texts);
+            }
         }
 
         fn button(&mut self, pos: Pos2, pressed: bool) {
@@ -2301,7 +2940,7 @@ mod tests {
     fn pintar_com_arraste_e_desfazer() {
         let mut h = Hand::new(View::Paint);
         h.app.brush = [1, 2, 3];
-        // Varre a área inteira das teclas, linha por linha.
+        // Sweeps the whole keys area, row by row.
         let path: Vec<Pos2> = (0..60)
             .flat_map(|y| {
                 (0..20).map(move |x| pos2(220.0 + x as f32 * 35.0, 205.0 + y as f32 * 5.0))
@@ -2323,7 +2962,7 @@ mod tests {
         let mut h = Hand::new(View::Map);
         let key = h.app.devices[1].key.clone();
         let before = h.app.project.look.devices[&key].zones[0].clone();
-        // O mapa começa em (216, 148) e mede 728 de largura nesta janela.
+        // The map starts at (216, 148) and is 728 wide in this window.
         let k = 728.0 / MAP_W;
         let from = pos2(216.0 + before.x * k, 148.0 + before.y * k);
         h.drag(&[from, from + vec2(-20.0, 10.0), from + vec2(-91.0, 45.5)]);
@@ -2372,34 +3011,262 @@ mod tests {
         let mut h = Hand::new(View::Settings);
         h.app.startup = Startup::new(Some(root.clone()));
         h.step(vec![]);
-        // Desce pela coluna das caixinhas até acertar a primeira.
-        let mut y = 100.0;
-        while !h.app.startup.on {
-            y += 8.0;
-            assert!(y < 300.0, "não achei a opção");
-            h.drag(&[pos2(228.0, y)]);
-        }
+        // The language section comes first, so look for the checkbox by its text, then click
+        // its box (at the left edge of the label).
+        let at = h
+            .find(|t| t == "Open NexRGB when the computer starts")
+            .expect("the option is on screen");
+        let click = pos2(228.0, at.y + 8.0);
+        assert!(at.x > click.x, "{at:?}");
+        h.drag(&[click]);
+        assert!(h.app.startup.on, "{:?}", h.app.startup.error);
         assert!(h.app.startup.error.is_none() && autostart::is_on(&root));
         assert!(
             h.app.project.auto_connect,
             "abrir sem conectar não acenderia nada"
         );
-        h.drag(&[pos2(228.0, y)]);
+        assert_eq!(h.app.project.language, None, "the language was not touched");
+        h.drag(&[click]);
         assert!(!h.app.startup.on && !autostart::is_on(&root));
         std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn todas_as_telas_abrem() {
-        for (v, _, _) in View::ALL {
-            Hand::new(v);
+        for lang in Lang::ALL {
+            for (v, name, _) in View::ALL {
+                let h = Hand::speaking(v, lang);
+                // Every screen shows its name in the language asked for, in the menu.
+                assert!(
+                    h.drew(name.in_lang(lang)),
+                    "{lang:?} {}",
+                    name.in_lang(lang)
+                );
+            }
+        }
+    }
+
+    /// Picking a language in the settings changes every text on the next frame, saves the
+    /// choice with the other settings, and leaves the scenes and the undo history alone.
+    #[test]
+    fn trocar_o_idioma_pela_tela_muda_tudo_na_hora() {
+        let mut h = Hand::new(View::Settings);
+        assert!(h.drew("Settings") && h.drew("Effects") && h.drew("Connect to the lights"));
+        assert!(
+            h.find(|t| t == "Language / Idioma").is_some(),
+            "first section"
+        );
+        let history = h.app.history.len();
+        let scenes = h.app.project.scenes.clone();
+        let pick = |h: &mut Hand, shown: &str, wanted: &str| {
+            let at = h.find(|t| t.starts_with(shown)).expect(shown);
+            h.drag(&[at + vec2(10.0, 8.0)]);
+            h.step(vec![]);
+            let item = h.find(|t| t.starts_with(wanted)).expect(wanted);
+            h.drag(&[item + vec2(10.0, 8.0)]);
+            h.step(vec![]);
+        };
+        pick(&mut h, "System language (", "Español");
+        assert_eq!(h.app.project.language, Some(Lang::Es));
+        // In screenshot mode `saved` never changes, so this only checks that the project now differs
+        // from the saved one in the language, which is what makes the app save.
+        assert_ne!(h.app.project.language, h.app.saved.language);
+        assert_eq!(i18n::current(), Lang::Es);
+        assert!(h.drew("Ajustes") && h.drew("Efectos") && h.drew("Conectar a las luces"));
+        assert!(!h.drew("Settings") && !h.drew("Connect to the lights"));
+        assert!(h.find(|t| t == "Idioma / Language").is_some());
+        assert!(h.drew("Abrir NexRGB al encender el equipo"));
+        pick(&mut h, "Español", "Português (Brasil)");
+        assert_eq!(h.app.project.language, Some(Lang::Pt));
+        assert!(h.drew("Aparelhos") && h.drew("Conectar às luzes"));
+        pick(&mut h, "Português (Brasil)", "Idioma do sistema (");
+        assert_eq!(h.app.project.language, None);
+        assert_eq!(i18n::current(), i18n::system());
+        assert_eq!(h.app.history.len(), history);
+        assert_eq!(h.app.project.scenes, scenes);
+    }
+
+    /// Every other screen follows a language change made from outside the settings.
+    #[test]
+    fn cada_tela_acompanha_o_idioma() {
+        // One text from each screen's body (not the menu), in the order of `View::ALL`.
+        let bodies = [
+            [
+                "Drag each device to where it really sits. The effect sweeps across all of them together.",
+                "Arraste cada aparelho para onde ele fica de verdade. O efeito atravessa todos juntos.",
+                "Arrastra cada dispositivo al lugar donde está de verdad. El efecto los recorre todos a la vez.",
+            ],
+            ["Search effects", "Buscar efeito", "Buscar efecto"],
+            [
+                "Control this device",
+                "Controlar este aparelho",
+                "Controlar este dispositivo",
+            ],
+            ["Tools", "Ferramentas", "Herramientas"],
+            [
+                "Save current scene",
+                "Salvar cena atual",
+                "Guardar escena actual",
+            ],
+            [
+                "Open NexRGB when the computer starts",
+                "Abrir o NexRGB quando o computador ligar",
+                "Abrir NexRGB al encender el equipo",
+            ],
+        ];
+        for ((v, name, _), body) in View::ALL.into_iter().zip(bodies) {
+            let mut h = Hand::new(v);
+            assert!(
+                h.drew(name.in_lang(Lang::En)) && h.drew(body[0]),
+                "{body:?}"
+            );
+            for (lang, now, gone) in [(Lang::Pt, 1, 0), (Lang::Es, 2, 1)] {
+                h.app.set_language(Some(lang));
+                h.step(vec![]);
+                assert!(h.drew(name.in_lang(lang)), "{}", name.in_lang(lang));
+                assert!(h.drew(body[now]), "{lang:?}: {}", body[now]);
+                assert!(
+                    !h.drew(body[gone]),
+                    "{lang:?}: old text left: {}",
+                    body[gone]
+                );
+            }
+        }
+    }
+
+    /// An error that is already on screen changes language with the rest of the window.
+    #[test]
+    fn erro_na_tela_troca_de_idioma() {
+        let mut h = Hand::new(View::Map);
+        h.app.engine.lock().status = Status::Failed(crate::engine::Failure::OtherProgram);
+        h.step(vec![]);
+        assert!(
+            h.drew("Another lights program is open. Close it and click \"Connect to the lights\".")
+        );
+        assert!(h.drew("Not connected"));
+        h.app.set_language(Some(Lang::Es));
+        h.step(vec![]);
+        assert!(h.drew(
+            "Hay otro programa de luces abierto. Ciérralo y haz clic en \"Conectar a las luces\"."
+        ));
+        assert!(h.drew("No conectado") && h.drew("Conectar a las luces"));
+    }
+
+    /// The error of the automatic start and the one of the permission change fully with the
+    /// language, detail included.
+    #[test]
+    fn erros_de_inicio_e_de_permissao_trocam_de_idioma() {
+        let mut start = Hand::new(View::Settings);
+        start.app.startup.set(true); // no settings folder in this test app
+        // Only Linux has a second case to add.
+        #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+        let mut cases = vec![(
+            start,
+            [
+                "Couldn't change the automatic start: settings folder not found",
+                "Não consegui mudar o início automático: pasta de configuração não encontrada",
+                "No pude cambiar el inicio automático: no se encontró la carpeta de configuración",
+            ],
+        )];
+        #[cfg(target_os = "linux")]
+        {
+            let mut perm = Hand::new(View::Map);
+            perm.app.permission.missing = true;
+            perm.app.permission.error = Some(
+                Text::new(
+                    "the authorization was canceled or denied",
+                    "a autorização foi cancelada ou negada",
+                    "la autorización fue cancelada o denegada",
+                )
+                .into(),
+            );
+            cases.push((
+                perm,
+                [
+                    "Couldn't allow access: the authorization was canceled or denied.",
+                    "Não consegui liberar: a autorização foi cancelada ou negada.",
+                    "No pude permitir el acceso: la autorización fue cancelada o denegada.",
+                ],
+            ));
+        }
+        for (mut h, msgs) in cases {
+            h.app.set_language(Some(Lang::En));
+            h.step(vec![]);
+            assert!(h.drew(msgs[0]), "{:?}", h.texts);
+            for (now, gone, lang) in [(1, 0, Lang::Pt), (2, 1, Lang::Es)] {
+                h.app.set_language(Some(lang));
+                h.step(vec![]);
+                assert!(h.drew(msgs[now]), "{lang:?}: {}", msgs[now]);
+                assert!(!h.drew(msgs[gone]), "{lang:?}: old text left");
+            }
+        }
+    }
+
+    /// The texts that quote a label quote it as written in the same language.
+    #[test]
+    fn textos_citam_os_rotulos_certos() {
+        for lang in Lang::ALL {
+            let mut h = Hand::speaking(View::Settings, lang);
+            h.app.startup.on = true;
+            h.app.project.auto_connect = false;
+            h.step(vec![]);
+            let auto = i18n::AUTO_CONNECT.in_lang(lang);
+            assert!(
+                h.find(|t| t.starts_with(auto) && t.len() > auto.len())
+                    .is_some(),
+                "{lang:?}: the checkbox starts with its quoted name"
+            );
+            assert!(
+                h.find(|t| t.contains(&format!("\"{auto}\""))).is_some(),
+                "{lang:?}: the hint quotes it"
+            );
+            let leds_on = i18n::LEDS_ON.in_lang(lang);
+            let mut h = Hand::speaking(View::Paint, lang);
+            let mut devs = (*h.app.devices).clone();
+            devs[0].leds.clear();
+            devs[0].zones[0].count = 0;
+            h.app.paint_dev = 0;
+            h.app.engine.lock().devices = Arc::new(devs);
+            h.step(vec![]);
+            h.step(vec![]);
+            assert!(
+                h.find(|t| t.contains(&format!("\"{leds_on}\""))).is_some(),
+                "{lang:?}: {:?}",
+                h.texts
+            );
         }
     }
 
     #[test]
+    fn busca_ignora_acentos_de_qualquer_idioma() {
+        assert_eq!(
+            fold("  Ñandú Über Café Pôr à è ì ò ù Ação "),
+            "nandu uber cafe por a e i o u acao"
+        );
+        let find = |lang, q: &str| {
+            i18n::set(Some(lang));
+            EFFECTS
+                .iter()
+                .filter(|e| {
+                    fold(e.name.get()).contains(&fold(q)) || fold(e.about.get()).contains(&fold(q))
+                })
+                .map(|e| e.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(find(Lang::Es, "ondulacion"), ["ondas"]);
+        assert_eq!(find(Lang::Pt, "ondulacao"), ["ondas"]);
+        assert_eq!(find(Lang::En, "ripples"), ["ondas"]);
+        assert_eq!(find(Lang::Es, "oceano"), ["oceano"]);
+        i18n::set(Some(Lang::En));
+    }
+
+    #[test]
     fn telas_aguentam_os_aparelhos_sumirem_e_voltarem() {
-        for (v, _, _) in View::ALL {
-            let mut h = Hand::new(v);
+        for (lang, (v, _, _)) in Lang::ALL
+            .into_iter()
+            .flat_map(|l| View::ALL.map(|v| (l, v)))
+        {
+            let mut h = Hand::speaking(v, lang);
             let devs = h.app.devices.clone();
             h.app.engine.lock().devices = Arc::new(vec![]);
             h.step(vec![]);
@@ -2412,8 +3279,11 @@ mod tests {
 
     #[test]
     fn controladora_com_zero_leds_pode_ser_ajustada() {
-        for (v, _, _) in View::ALL {
-            let mut h = Hand::new(v);
+        for (lang, (v, _, _)) in Lang::ALL
+            .into_iter()
+            .flat_map(|l| View::ALL.map(|v| (l, v)))
+        {
+            let mut h = Hand::speaking(v, lang);
             let zone = |max| crate::model::Zone {
                 name: "Addressable 1".into(),
                 start: 0,
@@ -2425,6 +3295,7 @@ mod tests {
             let dev = |key: &str, max| Device {
                 key: key.into(),
                 name: key.into(),
+                number: None,
                 kind: Kind::Strip,
                 location: String::new(),
                 zones: vec![zone(max)],

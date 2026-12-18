@@ -1,6 +1,7 @@
-//! Motor das luzes: calcula as cores e envia aos aparelhos em segundo plano,
-//! mesmo com a janela minimizada.
+//! Lights engine: computes the colors and sends them to the devices in the background, even
+//! while the window is minimized.
 
+use crate::i18n::{Message, tr, trf};
 use crate::model::{Device, Look, Project, Rgb, zone_cells};
 use crate::openrgb::{Client, SavedMode};
 use crate::sensors::{Readings, Sensors};
@@ -11,6 +12,9 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+/// Port the OpenRGB server listens on by default.
+///
+/// NexRGB only starts OpenRGB itself on this port; on any other port it just tries to connect.
 pub const DEFAULT_PORT: u16 = 6742;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -18,7 +22,121 @@ pub enum Status {
     Off,
     Starting,
     On,
-    Failed(String),
+    Failed(Failure),
+}
+
+/// Why connecting to the lights failed. It carries data, not text: the engine thread builds
+/// it and the screen turns it into words in the current language every time it draws.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Failure {
+    /// The connection was working and dropped; carries the low-level detail.
+    Dropped(Message),
+    /// OpenRGB exited right after we started it.
+    Closed,
+    /// A custom port was given and nothing answered there.
+    NoAnswer { port: u16, detail: Message },
+    /// OpenRGB did not open in time.
+    TooSlow,
+    /// OpenRGB opened but found no device with lights.
+    NoDevices,
+    /// An OpenRGB we did not start is running without accepting connections.
+    AlreadyOpen,
+    /// Another lights program is running.
+    OtherProgram,
+    /// The OpenRGB program could not be started; carries the detail.
+    CannotOpen(Message),
+    /// There is no OpenRGB to start.
+    NotInstalled,
+    /// A low-level error that has no message of its own; carries the detail.
+    Detail(Message),
+}
+
+impl From<Message> for Failure {
+    fn from(detail: Message) -> Self {
+        Failure::Detail(detail)
+    }
+}
+
+impl Failure {
+    /// Returns the failure as a sentence in the current language.
+    pub fn text(&self) -> String {
+        let connect = crate::i18n::CONNECT.get();
+        match self {
+            Failure::Dropped(e) => trf!(
+                "The connection to the lights dropped ({e}). Click \"{connect}\" to try again.",
+                "A conexão com as luzes caiu ({e}). Clique em Conectar para tentar de novo.",
+                "Se perdió la conexión con las luces ({e}). Haz clic en \"{connect}\" para intentarlo de nuevo."
+            ),
+            Failure::Closed => tr(
+                "OpenRGB closed on its own while starting.",
+                "O OpenRGB fechou sozinho ao iniciar.",
+                "OpenRGB se cerró solo al iniciar.",
+            )
+            .into(),
+            Failure::NoAnswer { port, detail } => trf!(
+                "Nothing answered on port {port} ({detail}).",
+                "Nada respondeu na porta {port} ({detail}).",
+                "Nada respondió en el puerto {port} ({detail})."
+            ),
+            Failure::TooSlow => tr(
+                "OpenRGB took too long to open.",
+                "O OpenRGB demorou demais para abrir.",
+                "OpenRGB tardó demasiado en abrirse.",
+            )
+            .into(),
+            Failure::NoDevices => {
+                let hint = if cfg!(windows) {
+                    tr(
+                        " Memory and some motherboards only show up with PawnIO installed (pawnio.eu) and NexRGB running as administrator.",
+                        " Memórias e algumas placas-mãe só aparecem com o PawnIO instalado (pawnio.eu) e o NexRGB aberto como administrador.",
+                        " La memoria y algunas placas base solo aparecen con PawnIO instalado (pawnio.eu) y NexRGB abierto como administrador.",
+                    )
+                } else {
+                    ""
+                };
+                trf!(
+                    "OpenRGB opened but did not find any device with lights.{hint}",
+                    "O OpenRGB abriu, mas não encontrou nenhum aparelho com luz.{hint}",
+                    "OpenRGB se abrió, pero no encontró ningún dispositivo con luces.{hint}"
+                )
+            }
+            Failure::AlreadyOpen => trf!(
+                "OpenRGB is already open but not accepting connections. Close it and click \"{connect}\".",
+                "O OpenRGB já está aberto, mas sem aceitar conexões. Feche-o e clique em Conectar.",
+                "OpenRGB ya está abierto, pero no acepta conexiones. Ciérralo y haz clic en \"{connect}\"."
+            ),
+            Failure::OtherProgram => trf!(
+                "Another lights program is open. Close it and click \"{connect}\".",
+                "Outro programa de luzes está aberto. Feche-o e clique em Conectar.",
+                "Hay otro programa de luces abierto. Ciérralo y haz clic en \"{connect}\"."
+            ),
+            Failure::CannotOpen(e) => trf!(
+                "Couldn't open OpenRGB ({e}).",
+                "Não consegui abrir o OpenRGB ({e}).",
+                "No pude abrir OpenRGB ({e})."
+            ),
+            Failure::NotInstalled if cfg!(target_os = "linux") => tr(
+                "OpenRGB is not installed. It is free and needed to talk to the lights.",
+                "O OpenRGB não está instalado. Ele é gratuito e necessário para falar com as luzes.",
+                "OpenRGB no está instalado. Es gratuito y hace falta para hablar con las luces.",
+            )
+            .into(),
+            Failure::NotInstalled => tr(
+                "Couldn't find OpenRGB. It is free and needed to talk to the lights: install it or put its folder next to NexRGB.",
+                "Não encontrei o OpenRGB. Ele é gratuito e necessário para falar com as luzes: instale-o ou coloque a pasta dele ao lado do NexRGB.",
+                "No encontré OpenRGB. Es gratuito y hace falta para hablar con las luces: instálalo o pon su carpeta junto a NexRGB.",
+            )
+            .into(),
+            Failure::Detail(e) => {
+                let e = e.to_string();
+                let mut c = e.chars();
+                c.next().map_or(String::new(), |f| {
+                    let dot = if e.ends_with(['.', '!', '?']) { "" } else { "." };
+                    format!("{}{}{dot}", f.to_uppercase(), c.as_str())
+                })
+            }
+        }
+    }
 }
 
 pub enum Cmd {
@@ -30,12 +148,13 @@ pub enum Cmd {
 pub struct Shared {
     pub project: Arc<Project>,
     pub devices: Arc<Vec<Device>>,
-    /// Cores atuais, por aparelho e LED, como aparecem na tela.
+    /// Current colors, per device and LED, as shown on screen.
     pub frame: Vec<Vec<Rgb>>,
     pub status: Status,
     pub readings: Readings,
-    /// Andamento do efeito geral.
+    /// Progress of the general effect.
     pub phase: f32,
+    /// Index of the device being identified and the moment its blink started; it lasts 2.4 seconds.
     pub identify: Option<(usize, Instant)>,
 }
 
@@ -43,12 +162,16 @@ pub struct Shared {
 pub struct Handle(Arc<Mutex<Shared>>);
 
 impl Handle {
+    /// Locks the shared state, recovering it if another thread panicked while holding the lock.
     pub fn lock(&self) -> MutexGuard<'_, Shared> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
-/// `live` falso: só desenha, nunca abre conexão, programa ou captura de som.
+/// Starts the engine thread and returns its shared state, its command channel and its handle.
+///
+/// With `live` false the engine only renders: it never opens a connection, starts a program or
+/// captures sound.
 pub fn start(
     project: Project,
     devices: Vec<Device>,
@@ -70,7 +193,10 @@ pub fn start(
     (shared, tx, thread)
 }
 
-/// Cores de todos os LEDs, já com o brilho de cada aparelho.
+/// Returns the colors of all LEDs, per device and LED, with each device's brightness applied.
+///
+/// `phases` holds the animation phase of the general effect (key `""`) and of every device that
+/// has its own effect (keyed by the device key).
 pub fn render(
     look: &Look,
     devs: &[Device],
@@ -120,7 +246,7 @@ struct Engine {
     child: Option<Child>,
     starting: Option<Starting>,
     original: HashMap<String, (Option<SavedMode>, Vec<Rgb>)>,
-    /// Aparelhos que já estão em modo direto por nossa causa.
+    /// Devices that are already in direct mode because of us.
     taken: Vec<bool>,
     sent: Vec<(Vec<Rgb>, Instant)>,
     resized: HashSet<(String, usize, usize)>,
@@ -247,9 +373,7 @@ impl Engine {
             {
                 self.client = None;
                 self.release();
-                self.status(Status::Failed(format!(
-                    "A conexão com as luzes caiu ({e}). Clique em Conectar para tentar de novo."
-                )));
+                self.status(Status::Failed(Failure::Dropped(e)));
             }
             let target = Duration::from_secs_f32(1.0 / project.fps.clamp(5, 60) as f32);
             std::thread::sleep(
@@ -271,8 +395,8 @@ impl Engine {
         self.status(Status::Starting);
     }
 
-    /// Um passo da conexão; nunca bloqueia por muito tempo.
-    fn keep_starting(&mut self) -> Result<(), String> {
+    /// Advances the connection by one step; never blocks for long.
+    fn keep_starting(&mut self) -> Result<(), Failure> {
         let Some(st) = &mut self.starting else {
             return Ok(());
         };
@@ -288,21 +412,24 @@ impl Engine {
                     if let Some(child) = &mut self.child {
                         if let Ok(Some(_)) = child.try_wait() {
                             self.child = None;
-                            return Err("O OpenRGB fechou sozinho ao iniciar.".into());
+                            return Err(Failure::Closed);
                         }
                     } else if self.port != DEFAULT_PORT {
-                        return Err(format!("Nada respondeu na porta {} ({e}).", self.port));
+                        return Err(Failure::NoAnswer {
+                            port: self.port,
+                            detail: e,
+                        });
                     } else {
                         self.child = Some(launch(self.port)?);
                     }
                     if late {
-                        return Err("O OpenRGB demorou demais para abrir.".into());
+                        return Err(Failure::TooSlow);
                     }
                 }
             }
             return Ok(());
         };
-        // Espera a busca por aparelhos terminar: a contagem precisa parar de mudar.
+        // Wait for the device scan to finish: the count must stop changing.
         client.poll()?;
         let n = client.count()?;
         if n != st.count {
@@ -314,20 +441,13 @@ impl Engine {
             self.refresh()?;
             self.status(Status::On);
         } else if late {
-            let hint = if cfg!(windows) {
-                " Memórias e algumas placas-mãe só aparecem com o PawnIO instalado (pawnio.eu) e o NexRGB aberto como administrador."
-            } else {
-                ""
-            };
-            return Err(format!(
-                "O OpenRGB abriu, mas não encontrou nenhum aparelho com luz.{hint}"
-            ));
+            return Err(Failure::NoDevices);
         }
         Ok(())
     }
 
-    /// Relê a lista de aparelhos.
-    fn refresh(&mut self) -> Result<(), String> {
+    /// Re-reads the device list.
+    fn refresh(&mut self) -> Result<(), Message> {
         let Some(client) = &mut self.client else {
             return Ok(());
         };
@@ -346,7 +466,7 @@ impl Engine {
         Ok(())
     }
 
-    fn send(&mut self, look: &Look, devs: &[Device], frame: &[Vec<Rgb>]) -> Result<(), String> {
+    fn send(&mut self, look: &Look, devs: &[Device], frame: &[Vec<Rgb>]) -> Result<(), Message> {
         if self.starting.is_some() {
             return Ok(());
         }
@@ -381,7 +501,7 @@ impl Engine {
                 let valid =
                     zone.resizable() && n != zone.count && (zone.min..=zone.max).contains(&n);
                 if valid && self.resized.insert((d.key.clone(), z, n)) {
-                    // Esquece os tamanhos antigos para poder voltar a eles depois.
+                    // Forget the old sizes so that we can go back to them later.
                     self.resized
                         .retain(|r| r.0 != d.key || r.1 != z || r.2 == n);
                     client.resize_zone(i, z, n)?;
@@ -408,7 +528,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Devolve as luzes ao estado de antes e fecha só o que nós abrimos.
+    /// Returns the lights to their previous state and closes only what we opened.
     fn release(&mut self) {
         self.starting = None;
         if let Some(mut client) = self.client.take() {
@@ -431,8 +551,9 @@ impl Engine {
         self.original.clear();
         self.resized.clear();
         if let Some(mut child) = self.child.take() {
-            // Pede para fechar com calma, para não cortar uma escrita no meio. No Windows não há
-            // esse pedido para programas sem janela: só resta esperar a última escrita e encerrar.
+            // Ask it to close gracefully, so a write is not cut in the middle. On Windows there is
+            // no such request for programs without a window: all that is left is to wait for the
+            // last write and then end it.
             let patience = if cfg!(unix) {
                 let _ = Command::new("kill")
                     .args(["-TERM", &child.id().to_string()])
@@ -458,7 +579,7 @@ fn give_back(
     client: &mut Client,
     i: usize,
     before: Option<&(Option<SavedMode>, Vec<Rgb>)>,
-) -> Result<(), String> {
+) -> Result<(), Message> {
     match before {
         Some((Some(m), _)) if !m.direct => client.restore_mode(i, m),
         Some((_, colors)) if colors.iter().any(|c| *c != [0; 3]) => client.set_colors(i, colors),
@@ -466,7 +587,7 @@ fn give_back(
     }
 }
 
-/// Nomes, em minúsculas, dos programas abertos agora.
+/// Returns the lowercase names of the programs that are open now.
 fn running() -> Vec<String> {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
     let Ok(mut sys) = System::new() else {
@@ -483,7 +604,8 @@ fn running() -> Vec<String> {
         .collect()
 }
 
-/// Onde procurar o OpenRGB: dentro do pacote do NexRGB, instalado no sistema e, por fim, no PATH.
+/// Returns where to look for OpenRGB: inside the NexRGB package, installed on the system and,
+/// finally, on the `PATH`.
 fn openrgb_places() -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = crate::bundle::openrgb().into_iter().collect();
     if cfg!(windows) {
@@ -499,21 +621,18 @@ fn openrgb_places() -> Vec<PathBuf> {
     v
 }
 
-/// Abre o OpenRGB sem janela, aceitando conexões só deste computador.
-fn launch(port: u16) -> Result<Child, String> {
+/// Starts OpenRGB without a window, accepting connections only from this computer.
+fn launch(port: u16) -> Result<Child, Failure> {
     let names = running();
-    // Dois programas mexendo nas luzes ao mesmo tempo atrapalham um ao outro.
+    // Two programs working on the lights at the same time get in each other's way.
     if names.iter().any(|n| n == "openrgb" || n == "openrgb.exe") {
-        return Err(
-            "O OpenRGB já está aberto, mas sem aceitar conexões. Feche-o e clique em Conectar."
-                .into(),
-        );
+        return Err(Failure::AlreadyOpen);
     }
     if names
         .iter()
         .any(|n| n.contains("rgb") && !n.starts_with("nexrgb"))
     {
-        return Err("Outro programa de luzes está aberto. Feche-o e clique em Conectar.".into());
+        return Err(Failure::OtherProgram);
     }
     for place in openrgb_places() {
         let mut cmd = Command::new(&place);
@@ -540,16 +659,10 @@ fn launch(port: u16) -> Result<Child, String> {
         match cmd.spawn() {
             Ok(child) => return Ok(child),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("Não consegui abrir o OpenRGB ({e}).")),
+            Err(e) => return Err(Failure::CannotOpen(e.into())),
         }
     }
-    Err(if cfg!(target_os = "linux") {
-        "O OpenRGB não está instalado. Ele é gratuito e necessário para falar com as luzes.".into()
-    } else {
-        "Não encontrei o OpenRGB. Ele é gratuito e necessário para falar com as luzes: instale-o ou coloque \
-         a pasta dele ao lado do NexRGB."
-            .into()
-    })
+    Err(Failure::NotInstalled)
 }
 
 #[cfg(test)]
@@ -575,7 +688,68 @@ mod tests {
         assert_eq!(f[1][0], [255, 120, 40]);
     }
 
-    /// O caminho inteiro, contra um OpenRGB isolado com aparelhos de mentira.
+    #[test]
+    fn falhas_sao_escritas_no_idioma_na_hora_de_mostrar() {
+        use crate::i18n::{Lang, Text};
+        const GONE: Text = Text::new(
+            "OpenRGB was closed",
+            "o OpenRGB foi fechado",
+            "OpenRGB se cerró",
+        );
+        let all = [
+            Failure::Dropped(Message::System("x".into())),
+            Failure::Closed,
+            Failure::NoAnswer {
+                port: 7,
+                detail: Message::System("y".into()),
+            },
+            Failure::TooSlow,
+            Failure::NoDevices,
+            Failure::AlreadyOpen,
+            Failure::OtherProgram,
+            Failure::CannotOpen(Message::System("z".into())),
+            Failure::NotInstalled,
+            Failure::Detail(GONE.into()),
+            Failure::Dropped(GONE.into()),
+        ];
+        let say = |l, f: &Failure| {
+            crate::i18n::set(Some(l));
+            f.text()
+        };
+        for f in &all {
+            let [en, pt, es] = Lang::ALL.map(|l| say(l, f));
+            assert!(
+                !en.is_empty() && en != pt && pt != es && en != es,
+                "{f:?}: {en} / {pt} / {es}"
+            );
+        }
+        // The texts that quote the button quote it as it is written in that language.
+        let f = Failure::AlreadyOpen;
+        assert!(say(Lang::En, &f).contains("\"Connect to the lights\""));
+        assert!(say(Lang::Es, &f).contains("\"Conectar a las luces\""));
+        let no_answer = Failure::NoAnswer {
+            port: 7,
+            detail: Message::System("y".into()),
+        };
+        assert_eq!(say(Lang::En, &no_answer), "Nothing answered on port 7 (y).");
+        // A detail that is one of our texts follows the language, with nothing of the previous
+        // one left, even inside the sentence that wraps it.
+        let dropped = Failure::Dropped(GONE.into());
+        assert_eq!(
+            say(Lang::En, &dropped),
+            "The connection to the lights dropped (OpenRGB was closed). Click \"Connect to the lights\" to try again."
+        );
+        let es = say(Lang::Es, &dropped);
+        assert!(
+            es.contains("(OpenRGB se cerró)") && !es.contains("was closed"),
+            "{es}"
+        );
+        let pt = say(Lang::Pt, &Failure::Detail(GONE.into()));
+        assert_eq!(pt, "O OpenRGB foi fechado.");
+        crate::i18n::set(Some(Lang::En));
+    }
+
+    /// The whole path, against an isolated OpenRGB with fake devices.
     #[test]
     #[ignore]
     fn motor_com_servidor_isolado() {
@@ -614,7 +788,7 @@ mod tests {
                     .iter()
                     .all(|f| f.colors.iter().all(|c| *c == [255, 120, 40]))
         });
-        // Um aparelho marcado para não ser controlado fica em paz.
+        // A device marked as not to be controlled is left alone.
         let devs = h.lock().devices.clone();
         let mut p = (*h.lock().project).clone();
         p.look.ensure(&devs);
@@ -635,8 +809,10 @@ mod tests {
         thread.join().unwrap();
     }
 
-    /// O botão Conectar de verdade: abre o OpenRGB, acende e fecha tudo ao sair.
-    /// Só roda dentro de uma caixa sem acesso às luzes do PC.
+    /// The real Connect button: starts OpenRGB, lights up the devices and closes everything on
+    /// exit.
+    ///
+    /// Only runs inside a sandbox that has no access to the PC's lights.
     #[test]
     #[ignore]
     fn abre_e_fecha_o_openrgb_na_caixa() {

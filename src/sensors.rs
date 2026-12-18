@@ -1,7 +1,6 @@
-//! Leituras do PC: uso e temperatura do processador, e o som que está tocando.
-
+//! PC readings: processor use and temperature, and the sound that is playing.
 //!
-//! O leitor (sysinfo) vai dentro do programa e funciona no Linux, no Windows e no macOS.
+//! The reader (`sysinfo`) is built into the program and works on Linux, Windows and macOS.
 
 use std::f32::consts::TAU;
 use std::time::{Duration, Instant};
@@ -16,17 +15,21 @@ pub const BANDS: usize = 10;
 
 #[derive(Clone, Debug, Default)]
 pub struct Readings {
-    /// 0..1
+    /// Processor use, from 0 to 1.
     pub cpu: f32,
-    /// Graus Celsius. Sem sensor, acompanha o uso do processador para o efeito não parar.
+    /// Degrees Celsius. With no sensor, it follows the processor use so the effect does not stop.
     pub temp: f32,
+    /// Whether `temp` comes from a real sensor; when false it is estimated from the processor use.
     pub has_temp: bool,
+    /// Average strength of all the sound bands, from 0 to 1.
     pub level: f32,
+    /// Strength of each sound band, from bass to treble, from 0 to 1; it rises fast and falls
+    /// slowly.
     pub bands: [f32; BANDS],
 }
 
 impl Readings {
-    /// Valores inventados para as miniaturas dos efeitos.
+    /// Returns made-up values that move with `t`, for the effect thumbnails.
     pub fn demo(t: f32) -> Self {
         let mut r = Self {
             cpu: 0.55 + 0.3 * (t * 0.7).sin(),
@@ -48,7 +51,7 @@ pub struct Sensors {
     pub now: Readings,
     last: Option<Instant>,
     system: Option<System>,
-    /// Todos os sensores de temperatura e qual deles é o do processador.
+    /// All the temperature sensors and the index of the processor's one.
     temp: Option<(Components, usize)>,
     audio: Option<Audio>,
     audio_retry: Option<Instant>,
@@ -69,6 +72,8 @@ impl Sensors {
         }
     }
 
+    /// Refreshes the readings: processor use and temperature at most every 700 ms, and the sound
+    /// only while `want_audio` is true.
     pub fn update(&mut self, want_audio: bool) {
         if self
             .last
@@ -96,7 +101,7 @@ impl Sensors {
             self.now.bands = [0.0; BANDS];
             return;
         }
-        // Se o capturador de som morrer, tenta de novo com calma.
+        // If the sound capturer dies, try again after a pause.
         if self.audio.as_mut().is_some_and(|a| !a.alive()) {
             self.audio = None;
         }
@@ -127,10 +132,10 @@ fn plausible(t: Option<f32>) -> Option<f32> {
     t.filter(|t| (1.0..130.0).contains(t))
 }
 
-/// O sensor que melhor representa o processador. Placa de vídeo e discos não servem.
+/// Finds the sensor that best represents the processor. Graphics cards and disks do not qualify.
 fn find_temp() -> Option<(Components, usize)> {
     let all = Components::new_with_refreshed_list().ok()?;
-    // Um sensor sem leitura plausível fica sem nome, para nunca ser escolhido.
+    // A sensor without a plausible reading gets no name, so it is never chosen.
     let label = |c: &sysinfo::Component| {
         plausible(c.temperature()).map_or(String::new(), |_| c.label().to_lowercase())
     };
@@ -139,7 +144,8 @@ fn find_temp() -> Option<(Components, usize)> {
 }
 
 fn best_label(labels: &[String]) -> Option<usize> {
-    // AMD, Intel, Macs com chip da Apple, Macs com Intel e, no Windows, o sensor geral.
+    // AMD, Intel, Macs with an Apple chip, Macs with an Intel chip and, on Windows, the overall
+    // sensor.
     const WANTED: &[&str] = &[
         "tctl",
         "tdie",
@@ -160,7 +166,8 @@ fn best_label(labels: &[String]) -> Option<usize> {
 const RATE: f32 = 22050.0;
 const WINDOW: usize = 1024;
 
-/// Escuta a saída de som pelo PulseAudio/PipeWire (nunca o microfone); nada é gravado.
+/// Listens to the sound output through PulseAudio/PipeWire (never the microphone); nothing is
+/// recorded.
 #[cfg(target_os = "linux")]
 mod pulse {
     use super::{BANDS, WINDOW, bands};
@@ -228,7 +235,8 @@ mod pulse {
     }
 }
 
-/// O mesmo no Windows e no macOS: abrir a saída de som como entrada devolve o que está tocando.
+/// Listens to the sound output on Windows and macOS: opening the sound output as an input returns
+/// what is playing.
 #[cfg(not(target_os = "linux"))]
 mod system_audio {
     use super::{BANDS, Mono, WINDOW, bands};
@@ -278,7 +286,7 @@ mod system_audio {
             let Ok(w) = self.window.lock() else {
                 return [0.0; BANDS];
             };
-            // Com o PC em silêncio o Windows para de mandar som, em vez de mandar zeros.
+            // With the PC silent, Windows stops sending sound instead of sending zeros.
             if w.1.elapsed() > Duration::from_millis(200) {
                 return [0.0; BANDS];
             }
@@ -321,10 +329,11 @@ mod system_audio {
     }
 }
 
-/// Junta os canais e reduz para 22050 amostras por segundo, pela média de cada trecho.
+/// Mixes the channels together and reduces them to 22050 samples per second, averaging each
+/// stretch.
 #[cfg(any(test, not(target_os = "linux")))]
 struct Mono {
-    /// Quantos valores de entrada (todos os canais) formam uma amostra de saída.
+    /// How many input values (all channels) make up one output sample.
     step: f32,
     filled: f32,
     sum: f32,
@@ -356,7 +365,7 @@ impl Mono {
     }
 }
 
-/// Força de cada faixa, do grave ao agudo (filtro de Goertzel).
+/// Returns the strength of each band, from bass to treble (Goertzel filter).
 fn bands(w: &[f32]) -> [f32; BANDS] {
     let mut out = [0.0; BANDS];
     for (i, o) in out.iter_mut().enumerate() {
@@ -374,7 +383,7 @@ fn bands(w: &[f32]) -> [f32; BANDS] {
             let mag = (a * a + b * b - k * a * b).max(0.0).sqrt() * 4.0 / w.len() as f32;
             best = best.max(mag);
         }
-        // De -55 dB (silêncio) a -10 dB (forte); agudos têm menos energia.
+        // From -55 dB (silence) to -10 dB (loud); treble has less energy.
         let db = 20.0 * (best + 1e-6).log10() + i as f32 * 1.6;
         *o = ((db + 55.0) / 45.0).clamp(0.0, 1.0);
     }

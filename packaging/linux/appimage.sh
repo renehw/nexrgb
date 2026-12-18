@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Gera dist/NexRGB-<versão>-linux-x86_64.AppImage. Só precisa do Docker: compila em um Debian 12,
-# para o resultado não depender da glibc deste computador.
+# Builds dist/NexRGB-<version>-linux-x86_64.AppImage. Only needs Docker: it compiles in a Debian 12,
+# so the result does not depend on this computer's glibc.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -32,18 +32,18 @@ cp packaging/linux/nexrgb.desktop "$dir/usr/share/applications/"
 cp packaging/nexrgb.png "$dir/usr/share/icons/hicolor/256x256/apps/"
 cp packaging/linux/nexrgb.desktop packaging/nexrgb.png "$dir/"
 ln -s nexrgb.png "$dir/.DirIcon"
-# Sem script no meio: o NexRGB precisa ser o próprio processo aberto.
+# No script in between: NexRGB itself must be the process that gets launched.
 ln -s usr/bin/nexrgb "$dir/AppRun"
 
 (cd "$work" && "$OLDPWD/$openrgb" --appimage-extract >/dev/null)
 mv "$work/squashfs-root/usr" "$dir/usr/lib/nexrgb/openrgb"
 for lib in libusb-1.0.so.0 libOpenGL.so.0 libharfbuzz.so.0; do
   cp -L "/usr/lib/x86_64-linux-gnu/$lib" "$dir/usr/lib/nexrgb/openrgb/lib/"
-  # Como as outras que vêm com ele: procura as dependências na própria pasta.
+  # Like the other libraries that ship with it: looks for its dependencies in its own folder.
   # shellcheck disable=SC2016
   patchelf --set-rpath '$ORIGIN' "$dir/usr/lib/nexrgb/openrgb/lib/$lib"
 done
-test -x "$dir/usr/lib/nexrgb/openrgb/bin/OpenRGB" # quem confere se ele abre é o testar.sh
+test -x "$dir/usr/lib/nexrgb/openrgb/bin/OpenRGB" # testar.sh is what checks that it opens
 
 out=dist/NexRGB-$version-linux-x86_64.AppImage
 ARCH=x86_64 "$tool" --appimage-extract-and-run --no-appstream --runtime-file "$runtime" "$dir" "$out"

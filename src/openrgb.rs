@@ -1,8 +1,9 @@
-//! Cliente do protocolo de rede do OpenRGB (só neste computador, 127.0.0.1).
+//! Client for OpenRGB's network protocol (this computer only, `127.0.0.1`).
 //!
-//! Usa somente o modo direto, que é temporário: nunca pede para gravar nada na
-//! memória permanente dos aparelhos.
+//! It only uses direct mode, which is temporary: it never asks to write anything to the
+//! devices' permanent memory.
 
+use crate::i18n::{Message, Text};
 use crate::model::{Device, Kind, Rgb, Zone, finish_devices};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -24,13 +25,15 @@ const OUR_PROTOCOL: u32 = 4;
 pub struct Client {
     stream: TcpStream,
     protocol: u32,
+    /// Set when OpenRGB announces that its device list changed; [`Client::devices`] clears it.
     pub list_changed: bool,
 }
 
-/// Modo em que o aparelho estava antes, para devolver ao sair.
+/// Mode the device was in before, to give back on exit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavedMode {
     pub index: u32,
+    /// The mode's data exactly as OpenRGB sent it, so it can be written back unchanged.
     pub raw: Vec<u8>,
     pub direct: bool,
 }
@@ -42,20 +45,16 @@ pub struct Found {
     pub colors: Vec<Rgb>,
 }
 
-type Res<T> = Result<T, String>;
+type Res<T> = Result<T, Message>;
 
 impl Client {
+    /// Connects to the OpenRGB server on `127.0.0.1:port` and negotiates the protocol version.
     pub fn connect(port: u16) -> Res<Self> {
         let addr = SocketAddr::from(([127, 0, 0, 1], port));
-        let stream = TcpStream::connect_timeout(&addr, Duration::from_millis(300))
-            .map_err(|e| e.to_string())?;
+        let stream = TcpStream::connect_timeout(&addr, Duration::from_millis(300))?;
         stream.set_nodelay(true).ok();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(4)))
-            .map_err(|e| e.to_string())?;
-        stream
-            .set_write_timeout(Some(Duration::from_secs(4)))
-            .map_err(|e| e.to_string())?;
+        stream.set_read_timeout(Some(Duration::from_secs(4)))?;
+        stream.set_write_timeout(Some(Duration::from_secs(4)))?;
         let mut c = Self {
             stream,
             protocol: 0,
@@ -74,24 +73,32 @@ impl Client {
             p.extend_from_slice(&v.to_le_bytes());
         }
         p.extend_from_slice(body);
-        self.stream.write_all(&p).map_err(|e| e.to_string())
+        Ok(self.stream.write_all(&p)?)
     }
 
     fn receive(&mut self) -> Res<(u32, u32, Vec<u8>)> {
         let mut h = [0u8; 16];
-        self.stream.read_exact(&mut h).map_err(|e| e.to_string())?;
+        self.stream.read_exact(&mut h)?;
         if &h[..4] != b"ORGB" {
-            return Err("resposta desconhecida".into());
+            return Err(Text::new(
+                "unknown reply",
+                "resposta desconhecida",
+                "respuesta desconocida",
+            )
+            .into());
         }
         let f = |i: usize| u32::from_le_bytes([h[i], h[i + 1], h[i + 2], h[i + 3]]);
         let len = f(12) as usize;
         if len > MAX_PACKET {
-            return Err("resposta grande demais".into());
+            return Err(Text::new(
+                "reply too large",
+                "resposta grande demais",
+                "respuesta demasiado grande",
+            )
+            .into());
         }
         let mut body = vec![0; len];
-        self.stream
-            .read_exact(&mut body)
-            .map_err(|e| e.to_string())?;
+        self.stream.read_exact(&mut body)?;
         Ok((f(4), f(8), body))
     }
 
@@ -105,27 +112,35 @@ impl Client {
             }
             self.list_changed |= i == LIST_UPDATED;
         }
-        Err("o OpenRGB demorou demais para responder".into())
+        Err(Text::new(
+            "OpenRGB took too long to answer",
+            "o OpenRGB demorou demais para responder",
+            "OpenRGB tardó demasiado en responder",
+        )
+        .into())
     }
 
-    /// Lê avisos pendentes sem travar.
+    /// Reads pending notices without blocking.
     pub fn poll(&mut self) -> Res<()> {
         loop {
-            self.stream
-                .set_nonblocking(true)
-                .map_err(|e| e.to_string())?;
+            self.stream.set_nonblocking(true)?;
             let r = self.stream.peek(&mut [0u8; 1]);
-            self.stream
-                .set_nonblocking(false)
-                .map_err(|e| e.to_string())?;
+            self.stream.set_nonblocking(false)?;
             match r {
-                Ok(0) => return Err("o OpenRGB foi fechado".into()),
+                Ok(0) => {
+                    return Err(Text::new(
+                        "OpenRGB was closed",
+                        "o OpenRGB foi fechado",
+                        "OpenRGB se cerró",
+                    )
+                    .into());
+                }
                 Ok(_) => {
                     let (_, id, _) = self.receive()?;
                     self.list_changed |= id == LIST_UPDATED;
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => return Ok(()),
-                Err(e) => return Err(e.to_string()),
+                Err(e) => return Err(e.into()),
             }
         }
     }
@@ -135,7 +150,7 @@ impl Client {
         Ok(Reader::new(&b).u32()? as usize)
     }
 
-    /// Índice no OpenRGB = posição na lista devolvida.
+    /// Reads the device list. A device's index in OpenRGB is its position in the returned list.
     pub fn devices(&mut self) -> Res<Vec<Found>> {
         self.list_changed = false;
         let n = self.count()?.min(256);
@@ -183,7 +198,7 @@ impl Client {
     }
 }
 
-// ---------- leitura dos dados ----------
+// ---------- reading the data ----------
 
 struct Reader<'a> {
     b: &'a [u8],
@@ -195,10 +210,13 @@ impl<'a> Reader<'a> {
         Self { b, at: 0 }
     }
     fn take(&mut self, n: usize) -> Res<&'a [u8]> {
-        let s = self
-            .b
-            .get(self.at..self.at + n)
-            .ok_or("dados incompletos do OpenRGB")?;
+        let s = self.b.get(self.at..self.at + n).ok_or_else(|| {
+            Text::new(
+                "incomplete data from OpenRGB",
+                "dados incompletos do OpenRGB",
+                "datos incompletos de OpenRGB",
+            )
+        })?;
         self.at += n;
         Ok(s)
     }
@@ -229,14 +247,14 @@ impl<'a> Reader<'a> {
 
 fn parse_controller(b: &[u8], v: u32) -> Res<Found> {
     let mut r = Reader::new(b);
-    r.u32()?; // tamanho total
+    r.u32()?; // total size
     let kind = Kind::from_type(r.u32()? as i32 as i64);
     let name = r.text()?;
     if v >= 1 {
-        r.text()?; // fabricante
+        r.text()?; // manufacturer
     }
     for _ in 0..3 {
-        r.text()?; // descrição, versão, número de série
+        r.text()?; // description, version, serial number
     }
     let location = r.text()?;
     let n_modes = r.u16()?;
@@ -245,8 +263,8 @@ fn parse_controller(b: &[u8], v: u32) -> Res<Found> {
     for i in 0..n_modes {
         let start = r.at;
         let mode_name = r.text()?;
-        // valor, flags, velocidade mín./máx., [brilho mín./máx.], cores mín./máx.,
-        // velocidade, [brilho], direção, modo de cor
+        // value, flags, min./max. speed, [min./max. brightness], min./max. colors, speed,
+        // [brightness], direction, color mode
         let words = if v >= 3 { 12 } else { 9 };
         r.take(words * 4)?;
         r.colors()?;
@@ -264,7 +282,7 @@ fn parse_controller(b: &[u8], v: u32) -> Res<Found> {
     let mut start = 0;
     for _ in 0..n_zones {
         let name = r.text()?;
-        r.u32()?; // tipo
+        r.u32()?; // type
         let (min, max, count) = (r.u32()? as usize, r.u32()? as usize, r.u32()? as usize);
         let bytes = r.u16()?;
         let mut matrix = None;
@@ -303,7 +321,7 @@ fn parse_controller(b: &[u8], v: u32) -> Res<Found> {
         r.u32()?;
     }
     let colors = r.colors()?;
-    // Uma zona nunca pode apontar para LEDs que não existem.
+    // A zone can never point to LEDs that do not exist.
     for z in &mut zones {
         z.start = z.start.min(leds.len());
         z.count = z.count.min(leds.len() - z.start);
@@ -312,6 +330,7 @@ fn parse_controller(b: &[u8], v: u32) -> Res<Found> {
         device: Device {
             key: String::new(),
             name,
+            number: None,
             kind,
             location,
             zones,
@@ -326,8 +345,8 @@ fn parse_controller(b: &[u8], v: u32) -> Res<Found> {
 mod tests {
     use super::*;
 
-    /// Roda só contra um OpenRGB isolado com aparelhos de mentira:
-    /// NEXRGB_TESTE_PORTA=6799 cargo test -- --ignored
+    /// Only runs against an isolated OpenRGB with fake devices:
+    /// `NEXRGB_TESTE_PORTA=6799 cargo test -- --ignored`.
     #[test]
     #[ignore]
     fn conversa_com_servidor_isolado() {

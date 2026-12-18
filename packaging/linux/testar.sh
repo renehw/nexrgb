@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Testa o AppImage de dist/ em um Ubuntu 24.04 descartável: sem rede, sem OpenRGB instalado e sem
-# acesso às luzes deste computador (o OpenRGB embutido usa aparelhos simulados). Só precisa do Docker.
+# Tests the AppImage in dist/ inside a throwaway Ubuntu 24.04: no network, no OpenRGB installed and no
+# access to this computer's lights (the bundled OpenRGB uses simulated devices). Only needs Docker.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -18,10 +18,12 @@ D
     -v "$PWD/packaging/linux:/teste:ro" -v "$PWD/target/teste:/saida" $tag bash /teste/testar.sh
 fi
 
-# ---------- dentro da caixa ----------
+# ---------- inside the box ----------
+# No locale at all, so the app falls back to English whatever the host or CI runner uses.
+unset LANG LC_ALL LC_MESSAGES LC_CTYPE LANGUAGE
 trap 'chown -R "$(stat -c %u:%g /saida)" /saida' EXIT
 fail() { echo "FALHOU: $*" >&2; cat /tmp/nexrgb.log >&2 || true; exit 1; }
-# espera <segundos> <descrição> <comando...>: segue assim que der certo.
+# espera <seconds> <description> <command...>: carries on as soon as it succeeds.
 espera() {
   local end=$((SECONDS + $1)) what=$2; shift 2
   until "$@"; do ((SECONDS < end)) || fail "demorou: $what"; sleep 0.2; done
@@ -89,7 +91,7 @@ espera 15 "o NexRGB fechar" nexrgb_fechado
 openrgb_fechado || fail "o OpenRGB ficou aberto"
 
 echo "4. o botão Liberar acesso instala as regras"
-# Na caixa tudo já roda como administrador: este pkexec só repassa o comando.
+# Everything in the box already runs as administrator: this pkexec just passes the command on.
 printf '#!/bin/sh\nexec "$@"\n' > /usr/local/bin/pkexec
 printf '#!/bin/sh\necho "$@" >> /tmp/udevadm.log\n' > /usr/local/bin/udevadm
 cp /usr/local/bin/udevadm /usr/local/bin/modprobe
@@ -99,7 +101,7 @@ echo '{}' > "$XDG_CONFIG_HOME/nexrgb/projeto.json"
 nexrgb=$!
 espera 30 "janela" xdotool search --name '^NexRGB$' >/dev/null
 rules=/etc/udev/rules.d/60-openrgb.rules
-clicar() { # desce pela coluna do botão até acertar
+clicar() { # goes down the button's column until it hits
   local y
   for ((y = 60; y < 260; y += 10)); do
     xdotool mousemove "$1" $y click 1; sleep 0.15
@@ -158,15 +160,18 @@ espera 20 "a janela voltar pela segunda abertura" janela
 ! nexrgb_fechado || fail "a primeira cópia fechou"
 
 echo "8. Sair, no menu da bandeja, encerra tudo, com ou sem janela"
-bandeja menu Sair
+# Without a locale the app is in English, so this also covers the detection fallback.
+bandeja menu Quit
 espera 15 "o NexRGB fechar" nexrgb_fechado
 openrgb_fechado || fail "o OpenRGB ficou aberto"
 rm /tmp/bandeja.item
+# The saved language overrides the system one, so this covers the setting.
+echo '{"auto_connect": true, "language": "es"}' > "$XDG_CONFIG_HOME/nexrgb/projeto.json"
 abrir --inicio
 espera 30 "ícone na bandeja" test -s /tmp/bandeja.item
 espera 30 "OpenRGB embutido abrir" openrgb_aberto
 sem_janela || fail "o início automático mostrou a janela"
-bandeja menu Sair
+bandeja menu Salir
 espera 15 "o NexRGB fechar" nexrgb_fechado
 openrgb_fechado || fail "o OpenRGB ficou aberto"
 echo "Tudo certo."

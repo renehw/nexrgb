@@ -1,5 +1,5 @@
-﻿# Gera dist\NexRGB-<versão>-windows-x64.exe. Precisa do Rust, das Ferramentas de Build do
-# Visual Studio (C++) e do Inno Setup 6.
+﻿# Builds dist\NexRGB-<version>-windows-x64.exe. Needs Rust, the Visual Studio Build Tools (C++)
+# and Inno Setup 6.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-Location (Join-Path $PSScriptRoot '..\..')
@@ -13,7 +13,7 @@ $v = @{}
 Get-Content packaging\versoes.env | Where-Object { $_ -match '^(\w+)=(.+)$' } | ForEach-Object { $v[$Matches[1]] = $Matches[2] }
 $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 
-# OpenRGB oficial, conferido pelo SHA-256.
+# Official OpenRGB, verified by its SHA-256.
 New-Item -ItemType Directory -Force target\baixados, dist | Out-Null
 $zip = "target\baixados\$($v.OPENRGB_WINDOWS)"
 if (-not (Test-Path $zip)) {
@@ -24,7 +24,7 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $v.OPENRGB_WINDOWS_SHA256) {
     throw "SHA-256 não confere: $($v.OPENRGB_WINDOWS)"
 }
 
-# NexRGB.exe sem depender do runtime do Visual C++.
+# NexRGB.exe without depending on the Visual C++ runtime.
 $env:RUSTFLAGS = '-C target-feature=+crt-static'
 Run cargo build --release --locked --target x86_64-pc-windows-msvc
 
@@ -38,7 +38,7 @@ Copy-Item packaging\licencas\* "$stage\licencas"
 Expand-Archive $zip "$work\zip"
 Move-Item "$work\zip\OpenRGB Windows 64-bit" "$stage\OpenRGB"
 
-# O OpenRGB precisa do runtime do Visual C++, que o zip oficial não traz e muitos PCs não têm.
+# OpenRGB needs the Visual C++ runtime, which the official zip does not include and many PCs do not have.
 $needed = 'msvcp140.dll', 'msvcp140_1.dll', 'msvcp140_2.dll', 'msvcp140_codecvt_ids.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $crt = & $vswhere -all -products * -property installationPath |
