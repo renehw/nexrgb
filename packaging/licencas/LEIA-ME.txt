@@ -1,0 +1,16 @@
+Este pacote do NexRGB inclui o OpenRGB 1.1, um programa separado que o NexRGB abre para
+falar com as luzes. Ele vem dos arquivos oficiais, sem alterações no código.
+
+OpenRGB
+  Autor:    Adam Honse e colaboradores
+  Site:     https://openrgb.org
+  Licença:  GNU GPL, versão 2 ou posterior (texto em OpenRGB-GPL-2.0.txt)
+  Código-fonte exato desta versão (release_1.1, commit 8e16de2):
+            https://codeberg.org/OpenRGB/OpenRGB/archive/release_1.1.tar.gz
+
+O OpenRGB traz com ele outras bibliotecas, entre elas Qt 6 (LGPL 3, https://code.qt.io),
+hidapi-hotplug (https://codeberg.org/OpenRGB/hidapi-hotplug) e libusb (LGPL 2.1,
+https://libusb.info). No Windows, traz também a PawnIOLib (https://pawnio.eu).
+
+No pacote do Linux, acrescentamos a ele três bibliotecas do Debian 12, sem mudanças no código:
+libusb, HarfBuzz e libglvnd (libOpenGL). Fontes: https://sources.debian.org

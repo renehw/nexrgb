@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- O mesmo anel que o programa desenha no canto da janela. -->
+  <rect x="32" y="32" width="448" height="448" rx="104" fill="#191b20"/>
+  <circle cx="394.0" cy="256.0" r="40" fill="#ff4040"/>
+  <circle cx="353.6" cy="353.6" r="40" fill="#ffcf40"/>
+  <circle cx="256.0" cy="394.0" r="40" fill="#9fff40"/>
+  <circle cx="158.4" cy="353.6" r="40" fill="#40ff70"/>
+  <circle cx="118.0" cy="256.0" r="40" fill="#40ffff"/>
+  <circle cx="158.4" cy="158.4" r="40" fill="#4070ff"/>
+  <circle cx="256.0" cy="118.0" r="40" fill="#9f40ff"/>
+  <circle cx="353.6" cy="158.4" r="40" fill="#ff40cf"/>
+</svg>

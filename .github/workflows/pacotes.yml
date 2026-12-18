@@ -1,0 +1,128 @@
+# Gera os pacotes dos três sistemas.
+# - À mão: aba Actions > Pacotes > Run workflow. Os arquivos ficam no fim da página da execução.
+# - Ao enviar uma tag como v0.1.0: também cria um rascunho de lançamento com os arquivos.
+name: Pacotes
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pacotes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (AppImage)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Conferir se a tag é a versão do Cargo.toml
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [[ $GITHUB_REF_NAME == "v$version" ]] || { echo "::error::Tag $GITHUB_REF_NAME, mas o Cargo.toml diz $version"; exit 1; }
+      - run: cargo test --locked
+      - run: packaging/linux/appimage.sh
+      - run: packaging/linux/testar.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: dist/*.AppImage
+          if-no-files-found: error
+
+  windows:
+    name: Windows (instalador .exe)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --locked
+      - run: packaging/windows/instalador.ps1
+        shell: pwsh
+      - name: Instalar e conferir
+        shell: pwsh
+        run: |
+          $setup = (Get-Item dist\*-windows-x64.exe).FullName
+          $p = Start-Process $setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/DIR=C:\nexrgb-teste' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "instalador: código $($p.ExitCode)" }
+          $p = Start-Process C:\nexrgb-teste\OpenRGB\OpenRGB.exe '--version' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "OpenRGB embutido: código $($p.ExitCode)" }
+      - name: Foto da janela (informativa)
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          Start-Process C:\nexrgb-teste\NexRGB.exe '--screenshot', 'foto-windows.png' -Wait
+          if (-not (Test-Path foto-windows.png)) { throw 'a janela não abriu' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*-windows-x64.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: foto-windows
+          path: foto-windows.png
+          if-no-files-found: ignore
+
+  macos:
+    name: macOS (${{ matrix.chip }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chip: arm64, runner: macos-15 }
+          - { chip: intel, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --locked
+      - run: packaging/macos/dmg.sh
+      - name: Foto da janela (informativa)
+        continue-on-error: true
+        timeout-minutes: 2
+        run: target/macos/dmg/NexRGB.app/Contents/MacOS/NexRGB --screenshot foto-macos.png && test -f foto-macos.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-${{ matrix.chip }}
+          path: dist/*.dmg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: foto-macos-${{ matrix.chip }}
+          path: foto-macos.png
+          if-no-files-found: ignore
+
+  lancamento:
+    name: Rascunho de lançamento
+    if: github.ref_type == 'tag'
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: pacotes
+      - name: Criar o rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir saida
+          find pacotes -type f \( -name '*.AppImage' -o -name '*.exe' -o -name '*.dmg' \) -exec mv {} saida/ \;
+          # A GPL pede que o código-fonte do OpenRGB embutido acompanhe os pacotes.
+          source packaging/versoes.env
+          git clone -q --depth 1 --branch "$OPENRGB_TAG" "$OPENRGB_FONTE" openrgb
+          [[ $(git -C openrgb rev-parse HEAD) == "$OPENRGB_COMMIT" ]] || { echo "::error::O código do OpenRGB mudou"; exit 1; }
+          git -C openrgb archive --format=tar.gz --prefix="OpenRGB-$OPENRGB_TAG/" -o "$PWD/saida/OpenRGB-$OPENRGB_TAG-codigo-fonte.tar.gz" HEAD
+          cd saida
+          sha256sum -- * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "NexRGB $GITHUB_REF_NAME" --generate-notes -- *

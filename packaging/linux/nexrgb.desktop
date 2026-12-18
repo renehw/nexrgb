@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=NexRGB
+Comment=Controle das luzes do PC
+Exec=nexrgb
+Icon=nexrgb
+Terminal=false
+Categories=Utility;
+StartupWMClass=nexrgb

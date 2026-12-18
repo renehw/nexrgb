@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "values": [
+    {"name": "startup default", "group": "startup", "value": false, "estimated": true},
+    {"name": "autostart argument", "group": "startup", "value": "--inicio", "estimated": true},
+    {"name": "handover limit", "group": "startup", "value": 20, "unit": "s", "estimated": true},
+    {"name": "close to tray", "group": "startup", "value": true, "estimated": true},
+    {"name": "tray wait at login", "group": "startup", "value": 15, "unit": "s", "estimated": true},
+    {"name": "frames per second", "group": "lights", "value": 30, "unit": "fps", "estimated": true},
+    {"name": "effects", "group": "lights", "value": 17, "estimated": true},
+    {"name": "light map width", "group": "lights", "value": 320, "estimated": true},
+    {"name": "light map height", "group": "lights", "value": 180, "estimated": true},
+    {"name": "sensor interval", "group": "sensors", "value": 0.7, "unit": "s", "estimated": true},
+    {"name": "temperature color range start", "group": "sensors", "value": 35, "unit": "°C", "estimated": true},
+    {"name": "temperature color range end", "group": "sensors", "value": 85, "unit": "°C", "estimated": true},
+    {"name": "sound bands", "group": "sensors", "value": 10, "estimated": true}
+  ]
+}
